@@ -24,6 +24,7 @@ import { useCart } from "../context/CartContext";
 import { useWishlist } from "../context/WishlistContext";
 import { useTheme } from "../context/ThemeContext";
 import toast from "react-hot-toast";
+import { cartLineKey, foodDisplayPrice, hasFoodOptions } from "../utils/cartLine";
 
 // Dish attributes map
 const DISH_SPECS = {
@@ -73,19 +74,24 @@ export default function FoodDetailPage() {
   const { isDark } = useTheme();
 
   const [quantity, setQuantity] = useState(1);
-  const [selectedPortion, setSelectedPortion] = useState("Regular");
+  const [selectedVariant, setSelectedVariant] = useState("");
+  const [selectedAddOns, setSelectedAddOns] = useState([]);
+  const [adding, setAdding] = useState(false);
   const [addedAnimation, setAddedAnimation] = useState(false);
   const [copied, setCopied] = useState(false);
 
   useEffect(() => {
     window.scrollTo({ top: 0, behavior: "smooth" });
+    setSelectedVariant("");
+    setSelectedAddOns([]);
+    setQuantity(1);
   }, [id]);
 
   // Find item by ID
   const foodItem = useMemo(() => {
     if (!foodItems || foodItems.length === 0) return null;
     return foodItems.find(
-      (item) => String(item._id) === String(id) || String(item.id) === String(id)
+      (item) => !item.isHidden && (String(item._id) === String(id) || String(item.id) === String(id))
     );
   }, [foodItems, id]);
 
@@ -110,16 +116,16 @@ export default function FoodDetailPage() {
 
   const isFav = foodItem ? isInWishlist(foodItem._id) : false;
 
-  const inCartQuantity = useMemo(() => {
-    if (!foodItem || !Array.isArray(cartItems)) return 0;
-    const match = cartItems.find(
-      (ci) =>
-        ci.foodId?._id === foodItem._id ||
-        ci.foodId === foodItem._id ||
-        ci._id === foodItem._id
-    );
-    return match ? match.quantity : 0;
-  }, [cartItems, foodItem]);
+  const variants = foodItem?.variants || [];
+  const addOns = foodItem?.addOns || [];
+  const variant = variants.find(option => option._id === selectedVariant) || variants[0];
+  const extras = addOns.filter(option => selectedAddOns.includes(option._id));
+  const addOnIds = extras.map(option => option._id);
+  const unitPrice = Math.round(((variant?.price ?? foodItem?.price ?? 0) + extras.reduce((sum, option) => sum + option.price, 0)) * 100) / 100;
+  const lineKey = cartLineKey(foodItem?._id, variant?._id, addOnIds);
+  const inCartQuantity = cartItems.find(item => (item.lineKey || item.foodId?._id) === lineKey)?.quantity || 0;
+  const stock = foodItem?.stock ?? 10;
+  const unavailable = foodItem?.acceptingOrders === false ? foodItem.statusLabel : stock <= 0 ? "Out of stock" : "";
 
   // Keep quantity synced if already in cart
   useEffect(() => {
@@ -132,7 +138,7 @@ export default function FoodDetailPage() {
   const relatedItems = useMemo(() => {
     if (!foodItems || !foodItem) return [];
     return foodItems
-      .filter((item) => String(item._id) !== String(foodItem._id))
+      .filter(item => !item.isHidden && String(item._id) !== String(foodItem._id))
       .slice(0, 10);
   }, [foodItems, foodItem]);
 
@@ -154,19 +160,22 @@ export default function FoodDetailPage() {
     }
   };
 
-  const handleAddToCart = () => {
-    if (!foodItem) return;
-    for (let i = 0; i < (inCartQuantity > 0 ? 1 : quantity); i++) {
-      addToCart({
-        _id: foodItem._id,
-        name: foodItem.name,
-        price: foodItem.price,
-        image: foodItem.image,
-        category: foodItem.category,
+  const handleAddToCart = async () => {
+    if (!foodItem || adding || unavailable) return;
+    setAdding(true);
+    try {
+      const added = await addToCart(foodItem, true, {
+        variantId: variant?._id,
+        addOnIds,
+        quantity: inCartQuantity > 0 ? 1 : quantity,
       });
+      if (added) {
+        setAddedAnimation(true);
+        setTimeout(() => setAddedAnimation(false), 1200);
+      }
+    } finally {
+      setAdding(false);
     }
-    setAddedAnimation(true);
-    setTimeout(() => setAddedAnimation(false), 1200);
   };
 
   if (loading && !foodItem) {
@@ -392,14 +401,16 @@ export default function FoodDetailPage() {
               <div className="mt-3 flex items-center justify-between gap-2.5">
                 <div className="flex items-baseline gap-2.5">
                   <span className="text-3xl font-black text-neutral-950 dark:text-white">
-                    PKR {foodItem.price}
+                    PKR {unitPrice.toLocaleString("en-PK")}
                   </span>
+                  {!hasFoodOptions(foodItem) && foodItem.price > 0 && <>
                   <span className="text-sm text-neutral-400 line-through">
                     PKR {originalPrice}
                   </span>
                   <span className="px-2 py-0.5 rounded-full text-[11px] font-bold bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20">
                     {discountPercent}% OFF
                   </span>
+                  </>}
                 </div>
 
                 {/* Stock Badge */}
@@ -412,9 +423,7 @@ export default function FoodDetailPage() {
                       : "bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20"
                   }`}
                 >
-                  {(foodItem.stock ?? 10) <= 0
-                    ? "Out of Stock"
-                    : `${foodItem.stock ?? 10} Left in Stock`}
+                  {unavailable || `${stock} Left in Stock`}
                 </div>
               </div>
             </div>
@@ -437,28 +446,32 @@ export default function FoodDetailPage() {
               </div>
             </div>
 
-            {/* Portion Option Selection */}
-            <div>
-              <label className="text-[11px] font-bold uppercase tracking-wider text-neutral-400 block mb-2">
-                Portion Size
-              </label>
-              <div className="grid grid-cols-3 gap-2.5">
-                {["Regular", "Family (+PKR 120)", "Party (+PKR 240)"].map((size) => (
-                  <button
-                    key={size}
-                    type="button"
-                    onClick={() => setSelectedPortion(size)}
-                    className={`py-2 px-3 rounded-xl text-xs font-bold border transition-all cursor-pointer text-center ${
-                      selectedPortion === size
-                        ? "bg-orange-500/10 border-orange-500 text-orange-600 dark:text-orange-400"
-                        : "bg-white dark:bg-[#121218] border-neutral-200/80 dark:border-neutral-800 text-neutral-700 dark:text-neutral-300 hover:border-neutral-400"
-                    }`}
-                  >
-                    {size}
-                  </button>
-                ))}
-              </div>
-            </div>
+            {variants.length > 0 && <fieldset className="space-y-2">
+              <legend className="mb-2 text-sm font-bold">Choose a size or variant</legend>
+              {variants.map(option => (
+                <label key={option._id} className="flex items-center gap-2 rounded-xl border p-2.5 text-sm">
+                  <input type="radio" name="variant" className="accent-orange-600" checked={variant?._id === option._id}
+                    onChange={() => { setSelectedVariant(option._id); setQuantity(1); }} />
+                  <span className="flex-1">{option.name}</span>
+                  <span>PKR {option.price.toLocaleString("en-PK")}</span>
+                </label>
+              ))}
+            </fieldset>}
+            {addOns.length > 0 && <fieldset className="space-y-2">
+              <legend className="mb-2 text-sm font-bold">Add-ons</legend>
+              {addOns.map(option => (
+                <label key={option._id} className="flex items-center gap-2 rounded-xl border p-2.5 text-sm">
+                  <input type="checkbox" className="accent-orange-600" checked={selectedAddOns.includes(option._id)}
+                    onChange={event => {
+                      const checked = event.target.checked;
+                      setSelectedAddOns(current => checked ? [...current, option._id] : current.filter(id => id !== option._id));
+                      setQuantity(1);
+                    }} />
+                  <span className="flex-1">{option.name}</span>
+                  <span>+PKR {option.price.toLocaleString("en-PK")}</span>
+                </label>
+              ))}
+            </fieldset>}
 
             {/* Add to Order & Quantity Stepper */}
             <div className="pt-2 border-t border-neutral-200/80 dark:border-neutral-800 space-y-3">
@@ -470,10 +483,10 @@ export default function FoodDetailPage() {
                     onClick={() => {
                       if (inCartQuantity > 0) {
                         if (inCartQuantity <= 1) {
-                          removeFromCart(foodItem._id);
+                          removeFromCart(lineKey);
                           setQuantity(1);
                         } else {
-                          updateItemQuantity(foodItem._id, inCartQuantity - 1);
+                          updateItemQuantity(lineKey, inCartQuantity - 1);
                         }
                       } else {
                         setQuantity((prev) => Math.max(1, prev - 1));
@@ -489,9 +502,10 @@ export default function FoodDetailPage() {
                   </span>
 
                   <button
+                    disabled={Boolean(unavailable) || (inCartQuantity || quantity) >= stock}
                     onClick={() => {
                       if (inCartQuantity > 0) {
-                        updateItemQuantity(foodItem._id, inCartQuantity + 1);
+                        updateItemQuantity(lineKey, inCartQuantity + 1);
                       } else {
                         setQuantity((prev) => prev + 1);
                       }
@@ -505,7 +519,8 @@ export default function FoodDetailPage() {
                 {/* Primary Add Button */}
                 <button
                   onClick={handleAddToCart}
-                  className={`flex-1 py-3 px-5 rounded-2xl font-bold text-xs sm:text-sm text-white flex items-center justify-center gap-2 shadow-md transition-all cursor-pointer active:scale-95 ${
+                  disabled={Boolean(unavailable) || adding || inCartQuantity >= stock}
+                  className={`flex-1 py-3 px-5 rounded-2xl font-bold text-xs sm:text-sm text-white flex items-center justify-center gap-2 shadow-md transition-all cursor-pointer active:scale-95 disabled:cursor-not-allowed disabled:opacity-50 ${
                     addedAnimation
                       ? "bg-emerald-600 shadow-emerald-500/25"
                       : "bg-gradient-to-r from-orange-600 to-amber-600 hover:shadow-orange-500/30 hover:brightness-105"
@@ -520,7 +535,7 @@ export default function FoodDetailPage() {
                     <>
                       <ShoppingBag className="w-4 h-4" />
                       <span>
-                        {inCartQuantity > 0 ? "Add More to Order" : `Add to Order • PKR ${foodItem.price * quantity}`}
+                        {unavailable || (adding ? "Adding..." : inCartQuantity > 0 ? "Add More to Order" : `Add to Order • PKR ${(unitPrice * quantity).toLocaleString("en-PK")}`)}
                       </span>
                     </>
                   )}
@@ -630,7 +645,7 @@ export default function FoodDetailPage() {
 
                     <div className="mt-2 pt-2 border-t border-neutral-100 dark:border-neutral-800/80 flex items-center justify-between">
                       <span className="text-xs sm:text-sm font-black text-neutral-900 dark:text-white">
-                        PKR {item.price}
+                        {item.variants?.length ? "From " : ""}PKR {foodDisplayPrice(item)}
                       </span>
 
                       <span className="text-[11px] font-bold text-orange-600 dark:text-orange-400 group-hover:translate-x-0.5 transition-transform flex items-center">

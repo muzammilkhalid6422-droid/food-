@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 96 96" fill="none">
+  <title>Smart Bite — fresh food, happy bites</title>
+  <defs>
+    <linearGradient id="orange" x1="12" y1="5" x2="82" y2="92" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#FFAD32"/>
+      <stop offset=".52" stop-color="#F97316"/>
+      <stop offset="1" stop-color="#EA4B18"/>
+    </linearGradient>
+    <mask id="bite">
+      <rect width="96" height="96" fill="white"/>
+      <circle cx="76" cy="36" r="8" fill="black"/>
+      <circle cx="80" cy="46" r="7" fill="black"/>
+    </mask>
+  </defs>
+  <rect width="96" height="96" rx="27" fill="url(#orange)"/>
+  <path d="M12 44C12 24 28 11 48 11" stroke="white" stroke-opacity=".13" stroke-width="3" stroke-linecap="round"/>
+  <g mask="url(#bite)">
+    <path d="M19 46C20 31 31 23 48 23S76 31 77 46H19Z" fill="#FFF8E9"/>
+    <path d="M20 65H76C76 74 70 79 62 79H34C26 79 20 74 20 65Z" fill="#FFF8E9"/>
+    <path d="M21 58H75" stroke="#71371E" stroke-width="9" stroke-linecap="round"/>
+    <path d="m20 51 9 4 10-4 10 4 10-4 10 4 8-4" stroke="#B9EC70" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="m36 59 12 7 13-7" fill="#FFD052"/>
+    <path d="m33 36 3-2m11-2 3 1m10 4 3 2" stroke="#EAA34F" stroke-width="3" stroke-linecap="round"/>
+  </g>
+  <path d="M61 22C60 12 69 8 80 11 81 22 72 28 61 22Z" fill="#226B3B"/>
+  <path d="m61 24 12-8" stroke="#C5ED9A" stroke-width="2.5" stroke-linecap="round"/>
+  <path d="m16 17 1.5-4 1.5 4 4 1.5-4 1.5-1.5 4-1.5-4-4-1.5 4-1.5Z" fill="#FFF3D2"/>
+</svg>

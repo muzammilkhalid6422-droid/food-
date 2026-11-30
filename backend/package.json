@@ -4,6 +4,8 @@
   "main": "index.js",
   "type": "module",
   "scripts": {
+    "ai:check": "node scripts/check-ai.js",
+    "test": "node --test",
     "superadmin": "node scripts/set-super-admin.js",
     "dev": "node --watch index.js",
     "start": "node index.js"

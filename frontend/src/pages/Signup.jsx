@@ -3,12 +3,14 @@ import { Navigate } from "react-router-dom";
 import { useAuth } from "../context/AuthContext";
 
 const Signup = () => {
-  const { openAuthModal } = useAuth();
+  const { user, loading, openAuthModal } = useAuth();
 
   useEffect(() => {
-    openAuthModal("signup");
-  }, [openAuthModal]);
+    if (!loading && !user) openAuthModal("signup");
+  }, [openAuthModal, loading, user]);
 
+  if (loading) return <p role="status" className="p-10">Checking session...</p>;
+  if (user?.isAdmin) return <Navigate to={user.isSuperAdmin ? "/admin" : "/seller"} replace />;
   return <Navigate to="/" replace />;
 };
 

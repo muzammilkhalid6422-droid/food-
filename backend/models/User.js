@@ -9,6 +9,10 @@ const userSchema = new mongoose.Schema(
     password: { type: String, required: true },
     isAdmin: { type: Boolean, default: false },
     isSuperAdmin: { type: Boolean, default: false },
+    isLocalAdmin: { type: Boolean, default: false },
+    ordersPaused: { type: Boolean, default: false },
+    storeHours: { type: [new mongoose.Schema({ open: String, close: String }, { _id: false })], default: null },
+    sellerOrdersReadAt: Date,
     avatar: { type: String, default: "/uploads/avatars/default-avatar.png" },
 
     status: {

@@ -1,6 +1,7 @@
 import express from "express";
 import {
   placeOrder,
+  quoteOrder,
   getUserOrders,
   getOrderById,
 } from "../controllers/orderController.js";
@@ -10,6 +11,7 @@ const router = express.Router();
 
 // Place Order
 router.post("/", protect, placeOrder);
+router.post("/quote", protect, quoteOrder);
 
 // Get User Orders (query param)
 router.get("/user-orders", protect, getUserOrders);

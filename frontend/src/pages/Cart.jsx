@@ -28,6 +28,7 @@ import emptyCartAnim from "../assets/lottieIJson/Empty red.json";
 import Swal from "sweetalert2";
 import axios from "../utils/axiosInstance";
 import { useAuth } from "../context/AuthContext";
+import { cartLinePrice } from "../utils/cartLine";
 
 const AVAILABLE_COUPONS = [
   {
@@ -89,13 +90,14 @@ const Cart = () => {
   const totalPrice = useMemo(() => {
     if (!Array.isArray(cartItems)) return 0;
     return cartItems.reduce((acc, item) => {
-      const price = Number(item.foodId?.price) || 0;
+      const price = cartLinePrice(item);
       const qty = Number(item.quantity) || 1;
       return acc + price * qty;
     }, 0);
   }, [cartItems]);
 
-  const deliveryFee = totalPrice > 0 ? 40 : 0;
+  const deliveryFee = cartItems.length > 0 ? 40 : 0;
+  const hasUnavailableItems = cartItems.some(item => item.unavailable);
   const finalTotal = Math.max(totalPrice - discount + deliveryFee, 0);
 
   const handleRemove = async (id, itemName) => {
@@ -390,16 +392,15 @@ const Cart = () => {
 
                   {cartItems.map((item) => {
                     const food = item.foodId || {};
-                    const currentQty =
-                      localQty[food._id] !== undefined
-                        ? localQty[food._id]
-                        : item.quantity;
-                    const itemTotal = (Number(food.price) || 0) * currentQty;
+                    const line = item.lineKey || food._id;
+                    const currentQty = localQty[line] ?? item.quantity;
+                    const unitPrice = cartLinePrice(item);
+                    const itemTotal = unitPrice * currentQty;
 
                     return (
                       <motion.div
                         layout
-                        key={food._id || Math.random()}
+                        key={line}
                         className="py-4 first:pt-3 last:pb-1 flex flex-col sm:flex-row sm:items-center justify-between gap-4"
                       >
                         {/* Food Image & Details */}
@@ -426,8 +427,10 @@ const Cart = () => {
                             <h3 className="font-semibold text-sm sm:text-base text-gray-900 dark:text-white truncate">
                               {food.name}
                             </h3>
+                            {item.options?.length > 0 && <p className="text-xs text-gray-500 dark:text-neutral-400">{item.options.join(" · ")}</p>}
+                            {item.unavailable && <p className="text-xs font-medium text-red-600 dark:text-red-400">{item.unavailable}</p>}
                             <p className="text-xs text-gray-500 dark:text-neutral-400">
-                              PKR {(Number(food.price) || 0).toLocaleString("en-PK")}{" "}
+                              PKR {unitPrice.toLocaleString("en-PK")}{" "}
                               <span className="text-[11px] text-gray-400">/ item</span>
                             </p>
                           </div>
@@ -447,13 +450,13 @@ const Cart = () => {
                               type="button"
                               aria-label="Decrease quantity"
                               onPointerDown={() =>
-                                startHold(food._id, item.quantity, "dec")
+                                startHold(line, item.quantity, "dec")
                               }
                               onPointerUp={() =>
-                                stopHold(food._id, item.quantity, "dec")
+                                stopHold(line, item.quantity, "dec")
                               }
                               onPointerCancel={() =>
-                                stopHold(food._id, item.quantity, "dec")
+                                stopHold(line, item.quantity, "dec")
                               }
                               disabled={actionLoading || currentQty <= 1}
                               className="w-8 h-8 rounded-lg flex items-center justify-center text-gray-600 dark:text-neutral-300 hover:bg-gray-200 dark:hover:bg-neutral-800 disabled:opacity-40 disabled:hover:bg-transparent transition cursor-pointer"
@@ -469,15 +472,15 @@ const Cart = () => {
                               type="button"
                               aria-label="Increase quantity"
                               onPointerDown={() =>
-                                startHold(food._id, item.quantity, "inc")
+                                startHold(line, item.quantity, "inc")
                               }
                               onPointerUp={() =>
-                                stopHold(food._id, item.quantity, "inc")
+                                stopHold(line, item.quantity, "inc")
                               }
                               onPointerCancel={() =>
-                                stopHold(food._id, item.quantity, "inc")
+                                stopHold(line, item.quantity, "inc")
                               }
-                              disabled={actionLoading}
+                              disabled={actionLoading || Boolean(item.unavailable)}
                               className="w-8 h-8 rounded-lg flex items-center justify-center text-gray-600 dark:text-neutral-300 hover:bg-primary-light hover:text-white dark:hover:bg-primary-dark dark:hover:text-white transition cursor-pointer"
                             >
                               <Plus size={14} />
@@ -494,7 +497,7 @@ const Cart = () => {
                           {/* Remove button */}
                           <button
                             type="button"
-                            onClick={() => handleRemove(food._id, food.name)}
+                            onClick={() => handleRemove(line, food.name)}
                             disabled={actionLoading}
                             title="Remove from cart"
                             aria-label={`Remove ${food.name}`}
@@ -752,7 +755,9 @@ const Cart = () => {
                   </div>
 
                   {/* Primary Checkout CTA */}
-                  <Link
+                  {hasUnavailableItems ? (
+                    <p role="status" className="rounded-xl bg-red-500/10 p-3 text-sm text-red-700 dark:text-red-300">Update or remove unavailable items before checkout.</p>
+                  ) : <Link
                     to="/checkout"
                     state={{
                       discount,
@@ -763,7 +768,7 @@ const Cart = () => {
                   >
                     <span>Proceed to Checkout</span>
                     <ArrowRight size={16} />
-                  </Link>
+                  </Link>}
 
                   {/* Security Assurance */}
                   <div className="flex items-center justify-center gap-1.5 text-[11px] text-gray-400 dark:text-neutral-500 pt-1">

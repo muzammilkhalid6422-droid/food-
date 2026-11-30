@@ -785,7 +785,7 @@ const BookTablePage = () => {
                 <div className="flex items-start gap-2.5">
                   <MapPin size={15} className="text-orange-500 shrink-0 mt-0.5" />
                   <div>
-                    <span className="font-bold block">Yumigo Kitchen & Lounge</span>
+                    <span className="font-bold block">Smart Bite Kitchen & Lounge</span>
                     <span className="text-neutral-500 dark:text-neutral-400 text-[11px]">
                       Connaught Hub, New Delhi • Complimentary Valet Parking
                     </span>

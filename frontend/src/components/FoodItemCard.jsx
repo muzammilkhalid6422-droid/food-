@@ -2,6 +2,7 @@ import React from "react";
 import { useNavigate } from "react-router-dom";
 import { Star, Clock, Heart, ShoppingBag, Minus, Plus } from "lucide-react";
 import { useWishlist } from "../context/WishlistContext";
+import { foodDisplayPrice, hasFoodOptions } from "../utils/cartLine";
 
 const FoodItemCard = ({
   item,
@@ -20,6 +21,8 @@ const FoodItemCard = ({
 
   const rating = Number(item.rating) > 0 ? Number(item.rating).toFixed(1) : "4.5";
   const quantity = getItemQuantity(item._id);
+  const customizable = hasFoodOptions(item);
+  const unavailable = item.acceptingOrders === false ? item.statusLabel : (item.stock ?? 10) <= 0 ? "Out of stock" : "";
 
   const isVeg =
     item.isVeg !== undefined
@@ -138,19 +141,21 @@ const FoodItemCard = ({
           <div className="min-w-0">
             <div className="flex items-baseline gap-1">
               <span className="text-sm sm:text-lg font-black text-neutral-900 dark:text-white">
-                PKR {item.price}
+                {item.variants?.length ? "From " : ""}PKR {foodDisplayPrice(item)}
               </span>
-              <span className="text-[10px] sm:text-[11px] text-neutral-400 line-through truncate">
+              {!customizable && item.price > 0 && <span className="text-[10px] sm:text-[11px] text-neutral-400 line-through truncate">
                 PKR {originalPrice}
-              </span>
+              </span>}
             </div>
-            <span className="text-[8px] sm:text-[9px] font-bold text-emerald-600 dark:text-emerald-400 block truncate">
+            {!customizable && item.price > 0 && <span className="text-[8px] sm:text-[9px] font-bold text-emerald-600 dark:text-emerald-400 block truncate">
               {discountPercent}% OFF
-            </span>
+            </span>}
           </div>
 
           {/* Dynamic Cart Quantity Stepper or Add to Order Button */}
-          {quantity > 0 ? (
+          {unavailable ? <span className="text-right text-[11px] font-semibold text-red-600 dark:text-red-400">{unavailable}</span> : customizable ? (
+            <button type="button" onClick={() => navigate(`/food/${item._id}`)} className="shrink-0 rounded-xl bg-orange-600 px-2.5 py-1.5 text-xs font-bold text-white">Choose options</button>
+          ) : quantity > 0 ? (
             <div className="flex items-center bg-orange-600 dark:bg-orange-500 text-white rounded-xl shadow-xs p-0.5 shrink-0">
               <button
                 onClick={() => handleDecrease(item)}

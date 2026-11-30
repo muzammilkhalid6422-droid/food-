@@ -5,6 +5,7 @@ import { useTheme } from '../context/ThemeContext';
 import { useCart } from '../context/CartContext';
 import { useWishlist } from '../context/WishlistContext';
 import { useFood } from '../context/FoodContext';
+import { foodDisplayPrice, hasFoodOptions } from '../utils/cartLine';
 import SkeletonCard from '../components/SkeletonCard';
 import toast from 'react-hot-toast';
 import Hero from '../components/Hero';
@@ -502,13 +503,17 @@ function FeaturedSignatureMenu() {
 
   const categories = ['All', 'Biryani', 'Pizza', 'Burger', 'Chinese', 'Chicken'];
 
-  // Purely dynamic dishes from database (fallback to SIGNATURE_MENU if database is still loading or empty)
   const allDishes = useMemo(() => {
-    if (foodItems && foodItems.length > 0) {
-      return foodItems.map((item, idx) => ({
+    if (foodItems) {
+      return foodItems.filter(item => !item.isHidden).map((item, idx) => ({
         _id: item._id,
         id: item._id,
         name: item.name,
+        acceptingOrders: item.acceptingOrders,
+        statusLabel: item.statusLabel,
+        stock: item.stock,
+        variants: item.variants,
+        addOns: item.addOns,
         category: item.category,
         isVeg:
           ['Pizza', 'Chinese', 'Burger'].includes(item.category) &&
@@ -551,7 +556,7 @@ function FeaturedSignatureMenu() {
   const getItemQuantity = (id) => {
     if (!Array.isArray(cartItems)) return 0;
     const item = cartItems.find(
-      (ci) => ci.foodId?._id === id || ci.foodId === id || ci._id === id
+      ci => (ci.lineKey || ci.foodId?._id || ci.foodId || ci._id) === id
     );
     return item ? item.quantity : 0;
   };
@@ -664,6 +669,8 @@ function FeaturedSignatureMenu() {
                 const id = dish._id || dish.id;
                 const quantity = getItemQuantity(id);
                 const isFav = isInWishlist(id);
+                const customizable = hasFoodOptions(dish);
+                const unavailable = dish.acceptingOrders === false ? dish.statusLabel : (dish.stock ?? 10) <= 0 ? "Out of stock" : "";
                 const discountPercent = Math.round(
                   ((dish.originalPrice - dish.price) / dish.originalPrice) * 100
                 );
@@ -768,19 +775,21 @@ function FeaturedSignatureMenu() {
                         <div className="min-w-0">
                           <div className="flex items-baseline gap-1">
                             <span className="text-sm sm:text-lg font-black text-neutral-900 dark:text-white">
-                              PKR {dish.price}
+                              {dish.variants?.length ? "From " : ""}PKR {foodDisplayPrice(dish)}
                             </span>
-                            <span className="text-[10px] sm:text-[11px] text-neutral-400 line-through truncate">
+                            {!customizable && dish.price > 0 && <span className="text-[10px] sm:text-[11px] text-neutral-400 line-through truncate">
                               PKR {dish.originalPrice}
-                            </span>
+                            </span>}
                           </div>
-                          <span className="text-[8px] sm:text-[9px] font-bold text-emerald-600 dark:text-emerald-400 block truncate">
+                          {!customizable && dish.price > 0 && <span className="text-[8px] sm:text-[9px] font-bold text-emerald-600 dark:text-emerald-400 block truncate">
                             {discountPercent}% OFF
-                          </span>
+                          </span>}
                         </div>
 
                         {/* Dynamic Cart Quantity or Add Button */}
-                        {quantity > 0 ? (
+                        {unavailable ? <span className="text-right text-[11px] font-semibold text-red-600 dark:text-red-400">{unavailable}</span> : customizable ? (
+                          <button type="button" onClick={() => navigate(`/food/${id}`)} className="shrink-0 rounded-xl bg-orange-600 px-2.5 py-1.5 text-xs font-bold text-white">Choose options</button>
+                        ) : quantity > 0 ? (
                           <div className="flex items-center bg-orange-600 dark:bg-orange-500 text-white rounded-xl shadow-xs p-0.5 shrink-0">
                             <button
                               onClick={() => handleDecrease(dish)}
@@ -886,7 +895,7 @@ function KitchenStory() {
             </h2>
 
             <p className="mt-3.5 text-xs sm:text-sm lg:text-base text-neutral-600 dark:text-neutral-300 leading-relaxed">
-              We started Yumigo with one simple promise: no frozen gravies, no artificial colors, and no shortcuts. Our royal biryanis are sealed in clay handis over slow charcoal embers to lock in every drop of flavor. Our desi pizzas are baked in a piping hot stone oven, and our tandoori tikkas are charred over live coal.
+              We started Smart Bite with one simple promise: no frozen gravies, no artificial colors, and no shortcuts. Our royal biryanis are sealed in clay handis over slow charcoal embers to lock in every drop of flavor. Our desi pizzas are baked in a piping hot stone oven, and our tandoori tikkas are charred over live coal.
             </p>
 
             <div className="mt-5 space-y-2.5 sm:space-y-3">
@@ -941,137 +950,11 @@ function KitchenStory() {
   );
 }
 
-// 4. Table Reservation & Dine-in Booking Bar
-function ReservationBanner() {
+// 4. Restaurant discovery
+function RestaurantsBanner() {
   const navigate = useNavigate();
-  const [guests, setGuests] = useState('2 Guests');
-  const [timeSlot, setTimeSlot] = useState('07:30 PM');
-  const [date, setDate] = useState('Today');
-  const [booked, setBooked] = useState(false);
-
-  const handleBookTable = (e) => {
-    e.preventDefault();
-    setBooked(true);
-    toast.success(`Table reserved for ${guests} at ${timeSlot}!`, {
-      icon: '🍽️',
-      duration: 3000,
-    });
-    setTimeout(() => {
-      setBooked(false);
-      navigate('/book-table', {
-        state: { guests, timeSlot, date },
-      });
-    }, 900);
-  };
-
-  return (
-    <section className="py-12 sm:py-16 bg-[#0f0f12] text-white">
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-        <div className="bg-[#17171c] border border-neutral-800 rounded-3xl p-6 sm:p-8 lg:p-10 shadow-xl">
-          <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-6 lg:gap-10">
-            
-            {/* Left: Heading & Description */}
-            <div className="max-w-xl">
-              <span className="text-[11px] font-bold tracking-widest uppercase text-orange-500 block mb-1">
-                Family & Friends Dining
-              </span>
-              <h2 className="text-2xl sm:text-3xl font-bold tracking-tight text-white">
-                Book A Table For Dine-In
-              </h2>
-              <p className="text-xs sm:text-sm text-neutral-400 mt-2 leading-relaxed">
-                Coming with family or friends? Book your table in advance so your seats are ready when you arrive. Zero booking charges.
-              </p>
-            </div>
-
-            {/* Right: Clean, spacious horizontal reservation bar */}
-            <form
-              onSubmit={handleBookTable}
-              className="bg-[#1f1f26] border border-neutral-750/70 p-3 sm:p-3.5 rounded-2xl flex flex-col sm:flex-row items-stretch sm:items-end gap-2.5 sm:gap-3 shrink-0"
-            >
-              {/* Date */}
-              <div className="min-w-[110px]">
-                <label className="block text-[10px] font-bold uppercase tracking-wider text-neutral-400 mb-1 px-0.5">
-                  Date
-                </label>
-                <div className="relative">
-                  <select
-                    value={date}
-                    onChange={(e) => setDate(e.target.value)}
-                    className="w-full bg-[#272732] hover:bg-[#2d2d3a] text-xs font-semibold rounded-xl px-3 py-2.5 border border-neutral-700/80 text-white focus:outline-none focus:border-orange-500 cursor-pointer transition appearance-none pr-7"
-                  >
-                    <option className="bg-[#1f1f26] text-white" value="Today">Today</option>
-                    <option className="bg-[#1f1f26] text-white" value="Tomorrow">Tomorrow</option>
-                    <option className="bg-[#1f1f26] text-white" value="This Weekend">This Weekend</option>
-                  </select>
-                  <ChevronRight size={13} className="absolute right-2.5 top-3 text-neutral-400 rotate-90 pointer-events-none" />
-                </div>
-              </div>
-
-              {/* Party Size */}
-              <div className="min-w-[115px]">
-                <label className="block text-[10px] font-bold uppercase tracking-wider text-neutral-400 mb-1 px-0.5">
-                  Party Size
-                </label>
-                <div className="relative">
-                  <select
-                    value={guests}
-                    onChange={(e) => setGuests(e.target.value)}
-                    className="w-full bg-[#272732] hover:bg-[#2d2d3a] text-xs font-semibold rounded-xl px-3 py-2.5 border border-neutral-700/80 text-white focus:outline-none focus:border-orange-500 cursor-pointer transition appearance-none pr-7"
-                  >
-                    <option className="bg-[#1f1f26] text-white" value="1 Guest">1 Guest</option>
-                    <option className="bg-[#1f1f26] text-white" value="2 Guests">2 Guests</option>
-                    <option className="bg-[#1f1f26] text-white" value="4 Guests">4 Guests</option>
-                    <option className="bg-[#1f1f26] text-white" value="6 Guests">6 Guests</option>
-                    <option className="bg-[#1f1f26] text-white" value="8+ Guests">8+ Guests</option>
-                  </select>
-                  <ChevronRight size={13} className="absolute right-2.5 top-3 text-neutral-400 rotate-90 pointer-events-none" />
-                </div>
-              </div>
-
-              {/* Time */}
-              <div className="min-w-[110px]">
-                <label className="block text-[10px] font-bold uppercase tracking-wider text-neutral-400 mb-1 px-0.5">
-                  Time
-                </label>
-                <div className="relative">
-                  <select
-                    value={timeSlot}
-                    onChange={(e) => setTimeSlot(e.target.value)}
-                    className="w-full bg-[#272732] hover:bg-[#2d2d3a] text-xs font-semibold rounded-xl px-3 py-2.5 border border-neutral-700/80 text-white focus:outline-none focus:border-orange-500 cursor-pointer transition appearance-none pr-7"
-                  >
-                    <option className="bg-[#1f1f26] text-white" value="01:00 PM">01:00 PM</option>
-                    <option className="bg-[#1f1f26] text-white" value="02:30 PM">02:30 PM</option>
-                    <option className="bg-[#1f1f26] text-white" value="07:00 PM">07:00 PM</option>
-                    <option className="bg-[#1f1f26] text-white" value="07:30 PM">07:30 PM</option>
-                    <option className="bg-[#1f1f26] text-white" value="08:00 PM">08:00 PM</option>
-                    <option className="bg-[#1f1f26] text-white" value="08:30 PM">08:30 PM</option>
-                    <option className="bg-[#1f1f26] text-white" value="09:00 PM">09:00 PM</option>
-                  </select>
-                  <ChevronRight size={13} className="absolute right-2.5 top-3 text-neutral-400 rotate-90 pointer-events-none" />
-                </div>
-              </div>
-
-              {/* Book Table Button */}
-              <button
-                type="submit"
-                className={`h-[38px] px-5 rounded-xl font-bold text-xs sm:text-sm text-white transition-all flex items-center justify-center gap-1.5 cursor-pointer shrink-0 shadow-sm ${
-                  booked
-                    ? 'bg-emerald-600'
-                    : 'bg-orange-600 hover:bg-orange-500 active:scale-95'
-                }`}
-              >
-                {booked ? <Check className="w-4 h-4 shrink-0" /> : <Calendar className="w-4 h-4 shrink-0" />}
-                <span className="whitespace-nowrap">{booked ? 'Reserved' : 'Book Table'}</span>
-              </button>
-            </form>
-
-          </div>
-        </div>
-      </div>
-    </section>
-  );
+  return <section className="bg-[#0f0f12] px-4 py-14 text-white"><div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-6 rounded-3xl border border-neutral-800 bg-[#17171c] p-8 sm:p-10"><div className="max-w-xl"><span className="text-xs font-bold uppercase tracking-widest text-orange-500">Discover local restaurants</span><h2 className="mt-2 text-3xl font-bold">Great food starts with a great kitchen.</h2><p className="mt-3 text-sm leading-relaxed text-neutral-400">Visit restaurant shops, explore their menus and chat directly with sellers. Need help choosing? Ask our AI food assistant.</p></div><div className="flex flex-wrap gap-3"><button onClick={() => navigate('/restaurants')} className="rounded-xl bg-orange-600 px-6 py-3 font-bold text-white hover:bg-orange-700">Explore restaurants</button><button onClick={() => navigate('/assistant')} className="rounded-xl border border-neutral-600 px-6 py-3 font-bold hover:border-orange-500">Ask AI</button></div></div></section>;
 }
-
 // 5. Kitchen Standards & Restaurant Pillars
 function KitchenPillars() {
   return (
@@ -1228,7 +1111,7 @@ export default function Home() {
       <KitchenStory />
 
       {/* 5. Table Reservation & Dine-In Bar */}
-      <ReservationBanner />
+      <RestaurantsBanner />
 
       {/* 6. Kitchen Hygiene & Restaurant Standards */}
       <KitchenPillars />

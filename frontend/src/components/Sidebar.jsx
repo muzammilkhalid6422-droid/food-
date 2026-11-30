@@ -9,7 +9,7 @@ import {
   ChevronLeft,
   ChevronRight,
 } from "lucide-react";
-import logo from "../assets/Images/AppLogo.png";
+const logo = "/smart-bite-logo.svg";
 import { useTheme } from "../context/ThemeContext";
 
 const Sidebar = ({ isCollapsed, toggleSidebar, isZoomed, isDrawerMode, onNavigate }) => {
@@ -72,11 +72,11 @@ const Sidebar = ({ isCollapsed, toggleSidebar, isZoomed, isDrawerMode, onNavigat
         <Link to="/" className="flex items-center space-x-2 overflow-hidden" onClick={handleNavClick}>
           <img
             src={logo}
-            alt="Yumigo Logo"
-            className={`transition-all duration-300 rounded-full 
+            alt="Smart Bite Logo"
+            className={`transition-all duration-300 object-contain shrink-0 
               ${isCollapsed ? "h-8 w-8 opacity-0" : "h-10 w-10 opacity-100"}`}
           />
-          {!isCollapsed && <span className={`font-semibold text-lg whitespace-nowrap ${s.goldText}`}>Yumigo</span>}
+          {!isCollapsed && <span className={`font-semibold text-lg whitespace-nowrap ${s.goldText}`}>Smart Bite</span>}
         </Link>
 
         {!isZoomed && (

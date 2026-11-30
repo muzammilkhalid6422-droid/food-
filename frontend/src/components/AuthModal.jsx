@@ -19,7 +19,7 @@ import {
   LockKeyhole,
 } from "lucide-react";
 import authBanner from "../assets/Images/authBanner.jpg";
-import logo from "../assets/Images/AppLogo.png";
+const logo = "/smart-bite-logo.svg";
 
 const AuthModal = () => {
   const { authModalOpen, authModalTab, closeAuthModal, setAuthModalTab, login, signup } =
@@ -167,7 +167,7 @@ const AuthModal = () => {
             <div className="relative hidden md:flex flex-col justify-between w-full h-full bg-neutral-950 overflow-hidden select-none">
               <img
                 src={authBanner}
-                alt="Good Food Brings People Together - Yumigo"
+                alt="Good Food Brings People Together - Smart Bite"
                 className="absolute inset-0 w-full h-full object-cover object-top filter brightness-[0.98] contrast-[1.02]"
               />
               {/* Subtle inner edge vignette for seamless transition */}
@@ -181,10 +181,10 @@ const AuthModal = () => {
                 {/* Mobile Banner Header (when left image is hidden on small screens) */}
                 <div className="flex md:hidden items-center gap-3 mb-4">
                   <div className="w-10 h-10 rounded-xl bg-orange-50 dark:bg-orange-950/30 p-1.5 border border-orange-200/60 dark:border-orange-500/20 shadow-xs flex items-center justify-center">
-                    <img src={logo} alt="Yumigo" className="w-full h-full object-contain" />
+                    <img src={logo} alt="Smart Bite" className="w-full h-full object-contain" />
                   </div>
                   <div>
-                    <h3 className="font-extrabold text-lg leading-tight">Yumigo</h3>
+                    <h3 className="font-extrabold text-lg leading-tight">Smart Bite</h3>
                     <p className="text-[11px] text-gray-400">Good Food Brings People Together</p>
                   </div>
                 </div>
@@ -197,7 +197,7 @@ const AuthModal = () => {
                   <p className={`text-xs sm:text-sm mt-1 leading-relaxed ${isDark ? "text-neutral-400" : "text-gray-500"}`}>
                     {authModalTab === "login"
                       ? "Enter your credentials to access your account."
-                      : "Join Yumigo to discover and order delicious meals."}
+                      : "Join Smart Bite to discover and order delicious meals."}
                   </p>
                 </div>
 

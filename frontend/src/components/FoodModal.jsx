@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import {
   Upload,
@@ -23,12 +23,25 @@ const FoodModal = ({
 }) => {
   const [foodData, setFoodData] = useState(() => ({
     name: initialData?.name || "",
-    price: initialData?.price || "",
+    price: initialData?.price ?? "",
     rating: initialData?.rating || "4.5",
     category: initialData?.category || categories[0] || "Pizza",
     stock: initialData?.stock !== undefined ? initialData.stock : 10,
     image: null,
   }));
+  const [options, setOptions] = useState(() => ({
+    variants: initialData?.variants || [],
+    addOns: initialData?.addOns || [],
+  }));
+  const [saving, setSaving] = useState(false);
+  const nextOptionKey = useRef(0);
+
+  const setOption = (group, key, field, value) => {
+    setOptions(current => ({
+      ...current,
+      [group]: current[group].map(option => (option._id || option.key) === key ? { ...option, [field]: value } : option),
+    }));
+  };
 
   /* ================= SYNC DATA ON OPEN ================= */
   useEffect(() => {
@@ -37,7 +50,7 @@ const FoodModal = ({
     if (initialData) {
       setFoodData({
         name: initialData.name || "",
-        price: initialData.price || "",
+        price: initialData.price ?? "",
         rating: initialData.rating || "4.5",
         category: initialData.category || categories[0] || "Pizza",
         stock: initialData.stock !== undefined ? initialData.stock : 10,
@@ -84,23 +97,32 @@ const FoodModal = ({
     }));
   };
 
-  const handleSubmit = (e) => {
+  const handleSubmit = async (e) => {
     e.preventDefault();
+    if (saving) return;
 
     const formData = new FormData();
     formData.append("name", foodData.name);
     formData.append("price", foodData.price);
     formData.append("rating", foodData.rating || "4.5");
     formData.append("category", foodData.category || categories[0]);
-    formData.append("stock", foodData.stock !== undefined ? foodData.stock : 10);
+    if (!initialData || Number(foodData.stock) !== (initialData.stock ?? 10)) {
+      formData.append("stock", foodData.stock ?? 10);
+    }
+    for (const group of ["variants", "addOns"]) {
+      formData.append(group, JSON.stringify(options[group].map(({ _id, name, price }) => ({ _id, name, price: Number(price) }))));
+    }
 
     if (foodData.image instanceof File) {
       formData.append("image", foodData.image);
     }
 
-    onSubmit(formData);
-    resetForm();
-    onClose();
+    setSaving(true);
+    try {
+      await onSubmit(formData);
+    } finally {
+      setSaving(false);
+    }
   };
 
   const handleClose = () => {
@@ -246,6 +268,36 @@ const FoodModal = ({
               </div>
             </div>
 
+            {[
+              { group: "variants", title: "Sizes & variants", item: "variant", description: "Each variant has its own full price. Customers choose one." },
+              { group: "addOns", title: "Add-ons", item: "add-on", description: "Customers can select multiple extras. Their prices are added to the dish price." },
+            ].map(({ group, title, item, description }) => (
+              <fieldset key={group} className="space-y-2">
+                <legend className="text-sm font-bold">{title}</legend>
+                <p className="text-xs text-neutral-500 dark:text-neutral-400">{description}</p>
+                {options[group].map((option, index) => {
+                  const key = option._id || option.key;
+                  return (
+                    <div key={key} className="flex items-center gap-2">
+                      <input value={option.name} required maxLength={60} placeholder="Name" aria-label={`${item} ${index + 1} name`}
+                        onChange={event => setOption(group, key, "name", event.target.value)} className="min-w-0 flex-1 rounded-lg border bg-transparent p-2 text-sm" />
+                      <input value={option.price} required type="number" min="0" max="1000000" step="0.01" placeholder="PKR" aria-label={`${item} ${index + 1} price in PKR`}
+                        onChange={event => setOption(group, key, "price", event.target.value)} className="w-24 rounded-lg border bg-transparent p-2 text-sm" />
+                      <button type="button" aria-label={`Remove ${item} ${index + 1}`}
+                        onClick={() => setOptions(current => ({ ...current, [group]: current[group].filter(row => (row._id || row.key) !== key) }))}
+                        className="rounded-lg p-2 text-red-600 hover:bg-red-500/10"><X size={16} /></button>
+                    </div>
+                  );
+                })}
+                <button type="button" disabled={options[group].length >= 12}
+                  onClick={() => {
+                    const key = ++nextOptionKey.current;
+                    setOptions(current => ({ ...current, [group]: [...current[group], { key, name: "", price: "" }] }));
+                  }}
+                  className="rounded-lg border border-orange-500 px-3 py-1.5 text-xs font-bold text-orange-600 disabled:opacity-50">Add {item}</button>
+              </fieldset>
+            ))}
+
             {/* Food Photo Upload Area (Clean, no image preview flicker) */}
             <div>
               <label className="block text-xs font-bold uppercase tracking-wider text-neutral-600 dark:text-neutral-300 mb-1.5">
@@ -313,9 +365,10 @@ const FoodModal = ({
 
               <button
                 type="submit"
+                disabled={saving}
                 className="px-6 py-2.5 rounded-xl text-xs font-bold text-white bg-gradient-to-r from-orange-600 to-amber-600 hover:shadow-md hover:shadow-orange-500/20 active:scale-95 transition-all cursor-pointer shadow-xs"
               >
-                {initialData ? "Save Changes" : "Add to Kitchen"}
+                {saving ? "Saving..." : initialData ? "Save Changes" : "Add to Kitchen"}
               </button>
             </div>
 

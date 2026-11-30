@@ -1,8 +1,7 @@
 // src/pages/TrackOrderPage.jsx
-import { useEffect, useState, useMemo } from "react";
-import { useParams, useNavigate, Link } from "react-router-dom";
+import { useEffect, useState, useMemo, useCallback } from "react";
+import { useParams, Link } from "react-router-dom";
 import { useAuth } from "../context/AuthContext";
-import { useTheme } from "../context/ThemeContext";
 import axios from "../utils/axiosInstance";
 import {
   MapPin,
@@ -55,9 +54,6 @@ const ORDER_STEPS = [
 const TrackOrderPage = () => {
   const { orderId } = useParams();
   const { user } = useAuth();
-  const { theme } = useTheme();
-  const isDark = theme === "dark";
-  const navigate = useNavigate();
 
   const [order, setOrder] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -65,9 +61,9 @@ const TrackOrderPage = () => {
   const [copied, setCopied] = useState(false);
 
   // Fetch order data
-  const fetchOrderData = async (isManual = false) => {
+  const fetchOrderData = useCallback(async (isManual = false, background = false) => {
     if (isManual) setRefreshing(true);
-    else setLoading(true);
+    else if (!background) setLoading(true);
 
     try {
       if (orderId) {
@@ -97,13 +93,15 @@ const TrackOrderPage = () => {
       setLoading(false);
       setRefreshing(false);
     }
-  };
+  }, [orderId, user?._id]);
 
   useEffect(() => {
     if (user) {
       fetchOrderData();
+      const timer = setInterval(() => fetchOrderData(false, true), 15000);
+      return () => clearInterval(timer);
     }
-  }, [orderId, user]);
+  }, [fetchOrderData, user]);
 
   // Determine active step index (0 to 3)
   const activeStepIndex = useMemo(() => {
@@ -419,12 +417,14 @@ const TrackOrderPage = () => {
                     <p className="font-semibold text-neutral-900 dark:text-white truncate">
                       {item.name || item.foodId?.name}
                     </p>
+                    {item.options?.length > 0 && <p className="text-[11px] text-neutral-400">{item.options.join(" · ")}</p>}
                     <p className="text-[11px] text-neutral-400">
-                      Qty: {item.quantity} × PKR {item.price || item.foodId?.price}
+                      Qty: {item.quantity} × PKR {item.price ?? item.foodId?.price}
                     </p>
+                    <p className="mt-1 text-xs font-medium text-orange-600 dark:text-orange-400">{item.fulfillmentStatus || order.orderStatus}</p>
                   </div>
                   <span className="font-bold text-neutral-900 dark:text-white shrink-0">
-                    PKR {((item.price || item.foodId?.price || 0) * item.quantity).toLocaleString("en-PK")}
+                    PKR {((item.price ?? item.foodId?.price ?? 0) * item.quantity).toLocaleString("en-PK")}
                   </span>
                 </div>
               ))}

@@ -74,7 +74,7 @@ const OrderSuccessPage = () => {
 
           <div className="space-y-1">
             <span className="inline-block text-[11px] font-bold uppercase tracking-wider px-3 py-0.5 rounded-full bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20">
-              Payment & Order Confirmed
+              {location.state?.order?.paymentMethod === "cod" ? "Order Confirmed — Pay Cash on Delivery" : "Payment & Order Confirmed"}
             </span>
 
             <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-gray-900 dark:text-white">

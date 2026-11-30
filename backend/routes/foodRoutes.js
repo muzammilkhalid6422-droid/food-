@@ -5,6 +5,7 @@ import {
   addFoodItem,
   updateFoodItem,
   deleteFoodItem,
+  updateFoodAvailability,
 } from "../controllers/foodController.js";
 
 import { uploadFoodImage } from "../middleware/uploadFoodImage.js";
@@ -71,5 +72,6 @@ router.put(
 
 /* ================= DELETE FOOD ================= */
 router.delete("/:id", protect, requireAdmin, deleteFoodItem);
+router.patch("/:id/availability", protect, requireAdmin, updateFoodAvailability);
 
 export default router;

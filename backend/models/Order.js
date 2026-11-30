@@ -3,6 +3,11 @@ import mongoose from "mongoose";
 
 /* ---------------- ORDER ITEM ---------------- */
 const orderItemSchema = new mongoose.Schema({
+  seller: { type: mongoose.Schema.Types.ObjectId, ref: "User", index: true },
+  fulfillmentStatus: {
+    type: String,
+    enum: ["Confirmed", "Preparing", "Out for Delivery", "Delivered", "Cancelled"],
+  },
   foodId: {
     type: mongoose.Schema.Types.ObjectId,
     ref: "FoodItem",
@@ -12,6 +17,7 @@ const orderItemSchema = new mongoose.Schema({
     type: String,
     required: true,
   },
+  options: { type: [String], default: undefined },
   quantity: {
     type: Number,
     required: true,
@@ -84,6 +90,14 @@ const orderSchema = new mongoose.Schema(
     },
 
     /* ---------- PAYMENT ---------- */
+    paymentMethod: { type: String, enum: ["card", "cod"], default: "card" },
+    paymentIntentId: { type: String, unique: true, sparse: true, select: false },
+    paidAt: Date,
+    deliveryPreferences: {
+      leaveAtDoor: { type: Boolean, default: false },
+      noDoorbell: { type: Boolean, default: false },
+      noCutlery: { type: Boolean, default: false },
+    },
     paymentStatus: {
       type: String,
       enum: ["Pending", "Paid", "Failed"],
@@ -103,7 +117,7 @@ const orderSchema = new mongoose.Schema(
       required: true,
     },
   },
-  { timestamps: true }
+  { timestamps: true, optimisticConcurrency: true }
 );
 
 const Order = mongoose.model("Order", orderSchema);

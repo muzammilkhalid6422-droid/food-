@@ -32,7 +32,7 @@ export default function AnalyticsConsent() {
       </h2>
 
       <p className="mt-2 text-sm leading-6 text-stone-600">
-        We use analytics to understand how people use Yumigo and improve
+        We use analytics to understand how people use Smart Bite and improve
         your experience. You can choose whether to allow it.
       </p>
 

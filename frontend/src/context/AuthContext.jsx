@@ -162,13 +162,15 @@ export const AuthProvider = ({ children }) => {
     }
   };
 
-  const login = async (email, password) => {
+  const login = async (email, password, superAdminOnly = false, sellerOnly = false) => {
     try {
       setLoading(true);
 
       const { data } = await axios.post("/auth/login", {
         email,
         password,
+        superAdminOnly,
+        sellerOnly,
       });
       localStorage.setItem("token", data.token);
 
@@ -178,6 +180,8 @@ export const AuthProvider = ({ children }) => {
       if (formatted) setAnalyticsUser(formatted);
       setAuthModalOpen(false);
       showToast("Logged in successfully!", "success");
+      if (formatted?.isSuperAdmin) navigate("/admin", { replace: true });
+      else if (formatted?.isAdmin) navigate("/seller", { replace: true });
       return data;
     } catch (error) {
       const msg =
@@ -192,7 +196,7 @@ export const AuthProvider = ({ children }) => {
     }
   };
 
-  const logout = useCallback(async () => {
+  const logout = useCallback(async ({ redirectTo = "/" } = {}) => {
     try {
       await axios.post("/auth/logout"); // clears cookie & notifies server
     } catch {
@@ -200,7 +204,7 @@ export const AuthProvider = ({ children }) => {
     } finally {
       localStorage.removeItem("token");
       setUser(null);
-      navigate("/");
+      navigate(redirectTo, { replace: true });
     }
   }, [navigate]);
 
@@ -390,7 +394,7 @@ export const AuthProvider = ({ children }) => {
 
   return (
     <AuthContext.Provider value={value}>
-      {!loading && children}
+      {children}
     </AuthContext.Provider>
   );
 };

@@ -1,11 +1,12 @@
 // src/pages/MenuPage.jsx
 import React, { useMemo, useState, useEffect, useContext } from "react";
-import { useSearchParams } from "react-router-dom";
+import { useLocation, useSearchParams } from "react-router-dom";
 import { useFood } from "../context/FoodContext";
 import { FaStar, FaStarHalfAlt, FaRegStar } from "react-icons/fa";
 import { SearchContext } from "../context/SearchContext";
 import { useCart } from "../context/CartContext";
 import Loader from "../components/Loader";
+import GlobalSearch from "../components/GlobalSearch";
 import { useTheme } from "../context/ThemeContext";
 import All from "../assets/Images/allimage.jpg";
 import pizza from "../assets/Images/pizza1.png";
@@ -27,8 +28,10 @@ import {
   Heart,
 } from "lucide-react";
 import { showToast } from "../utils/showToast.jsx";
+import { foodDisplayPrice } from "../utils/cartLine";
 
 const MenuPage = () => {
+  const { hash, key } = useLocation();
   const [searchParams, setSearchParams] = useSearchParams();
   const categoryFromURL = searchParams.get("category");
   const { updateItemQuantity, removeFromCart, cartItems, addToCart } = useCart();
@@ -71,7 +74,7 @@ const MenuPage = () => {
 
   const getItemQuantity = (id) => {
     if (!Array.isArray(cartItems)) return 0;
-    const item = cartItems.find((ci) => ci.foodId?._id === id);
+    const item = cartItems.find(ci => (ci.lineKey || ci.foodId?._id) === id);
     return item ? item.quantity : 0;
   };
 
@@ -84,7 +87,7 @@ const MenuPage = () => {
   // Filtered & Sorted Foods
   const filteredResults = useMemo(() => {
     if (!foodItems || foodItems.length === 0) return [];
-    let result = [...foodItems];
+    let result = foodItems.filter(item => !item.isHidden);
 
     const q = searchQuery ? searchQuery.trim().toLowerCase() : "";
     if (q) {
@@ -100,16 +103,16 @@ const MenuPage = () => {
       result = result.filter((item) => item.category === selectedCategory);
     }
 
-    result = result.filter((item) => Number(item.price) <= Number(priceLimit));
+    if (priceLimit < 1000) result = result.filter(item => Number(foodDisplayPrice(item)) <= Number(priceLimit));
 
     if (minRating > 0) {
       result = result.filter((item) => (Number(item.rating) || 4.2) >= minRating);
     }
 
     if (sortOrder === "asc") {
-      result.sort((a, b) => Number(a.price) - Number(b.price));
+      result.sort((a, b) => Number(foodDisplayPrice(a)) - Number(foodDisplayPrice(b)));
     } else if (sortOrder === "desc") {
-      result.sort((a, b) => Number(b.price) - Number(a.price));
+      result.sort((a, b) => Number(foodDisplayPrice(b)) - Number(foodDisplayPrice(a)));
     } else if (sortOrder === "rating") {
       result.sort((a, b) => (Number(b.rating) || 0) - (Number(a.rating) || 0));
     }
@@ -242,7 +245,7 @@ const MenuPage = () => {
                   isDark ? "text-neutral-400" : "text-gray-600"
                 }`}
               >
-                Browse categories, pick your favorites, and add to the cart. Enjoy the playful Yumigo experience.
+                Browse categories, pick your favorites, and add to the cart. Enjoy the playful Smart Bite experience.
               </p>
             </div>
 
@@ -301,6 +304,15 @@ const MenuPage = () => {
             </div>
           </div>
 
+          <div className="mt-5" role="search" aria-label="Food menu">
+            <GlobalSearch
+              query={searchQuery}
+              setQuery={setSearchQuery}
+              theme={theme}
+              focusKey={hash === "#food-search" ? key : undefined}
+            />
+          </div>
+
           {/* ================= CATEGORIES ROW ================= */}
           <div className="mt-6 pt-4 border-t border-gray-100 dark:border-neutral-800">
             <div className="flex gap-4 sm:gap-6 overflow-x-auto py-3 px-2 scroll-smooth no-scrollbar">
@@ -347,7 +359,7 @@ const MenuPage = () => {
 
         {/* ================= CONTROLS & STATUS ROW ================= */}
         <div className="flex flex-wrap items-center justify-between gap-3 px-1">
-          <div className="text-sm font-semibold text-gray-700 dark:text-neutral-300">
+          <div role="status" className="text-sm font-semibold text-gray-700 dark:text-neutral-300">
             Showing{" "}
             <span className="text-primary-light dark:text-primary-dark font-bold">
               {filteredResults.length}
@@ -523,7 +535,7 @@ const MenuPage = () => {
                   <span className="text-gray-500 dark:text-neutral-400 uppercase tracking-wider font-semibold">
                     Max Price
                   </span>
-                  <span className="font-bold text-primary-light dark:text-primary-dark">PKR {priceLimit}</span>
+                  <span className="font-bold text-primary-light dark:text-primary-dark">{priceLimit === 1000 ? "Any price" : `PKR ${priceLimit}`}</span>
                 </div>
                 <input
                   type="range"
@@ -537,7 +549,7 @@ const MenuPage = () => {
                 <div className="flex justify-between text-[11px] text-gray-500 dark:text-neutral-400 mt-1">
                   <span>PKR 50</span>
                   <span>PKR 500</span>
-                  <span>PKR 1000</span>
+                  <span>Any price</span>
                 </div>
               </div>
 

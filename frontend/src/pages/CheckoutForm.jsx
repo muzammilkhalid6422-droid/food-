@@ -1,12 +1,12 @@
 // src/pages/CheckoutForm.jsx
 import { useCart } from "../context/CartContext";
 import { useAuth } from "../context/AuthContext";
-import { useState, useEffect, useMemo } from "react";
+import { useState, useEffect, useMemo, useRef } from "react";
 import axios from "../utils/axiosInstance";
 import { useNavigate, useLocation, Link } from "react-router-dom";
 import { CardElement, useElements, useStripe } from "@stripe/react-stripe-js";
 import AddressModal from "../components/AddressModal";
-import { motion, AnimatePresence } from "framer-motion";
+import { AnimatePresence } from "framer-motion";
 import {
   ShoppingCart,
   MapPin,
@@ -28,6 +28,7 @@ import {
 import Swal from "sweetalert2";
 import { useTheme } from "../context/ThemeContext";
 import { showToast } from "../utils/showToast.jsx";
+import { cartLinePrice } from "../utils/cartLine";
 
 const CheckoutForm = () => {
   const { cartItems = [], clearCart, totalPrice } = useCart();
@@ -41,12 +42,13 @@ const CheckoutForm = () => {
 
   const { discount = 0, appliedCoupon = null } = location.state || {};
 
+  const [paymentMethod, setPaymentMethod] = useState("cod");
   const [loading, setLoading] = useState(false);
-  const [clientSecret, setClientSecret] = useState("");
   const [errorMessage, setErrorMessage] = useState(null);
   const [showAddressModal, setShowAddressModal] = useState(false);
   const [selectedAddress, setSelectedAddress] = useState(null);
   const [editAddress, setEditAddress] = useState(null);
+  const authorizedCard = useRef(null);
 
   // Delivery preferences
   const [deliveryPreferences, setDeliveryPreferences] = useState({
@@ -63,39 +65,8 @@ const CheckoutForm = () => {
   }, [user]);
 
   const subtotal = totalPrice;
-  const deliveryFee = subtotal > 0 ? 40 : 0;
+  const deliveryFee = cartItems.length > 0 ? 40 : 0;
   const finalTotal = Math.max(subtotal - discount + deliveryFee, 0);
-
-  const orderAmount = useMemo(() => {
-    return Math.round(finalTotal * 100);
-  }, [finalTotal]);
-
-  // Fetch Stripe Payment Intent Client Secret
-  useEffect(() => {
-    if (!orderAmount || orderAmount <= 0) return;
-
-    let isMounted = true;
-    const fetchClientSecret = async () => {
-      try {
-        const { data } = await axios.post("/payment/create-payment-intent", {
-          amount: orderAmount,
-        });
-        if (isMounted) {
-          setClientSecret(data.clientSecret);
-        }
-      } catch (err) {
-        if (isMounted) {
-          console.error("Payment intent error:", err);
-          setErrorMessage("Failed to initialize secure payment. Please refresh or try again.");
-        }
-      }
-    };
-
-    fetchClientSecret();
-    return () => {
-      isMounted = false;
-    };
-  }, [orderAmount]);
 
   const CARD_OPTIONS = useMemo(
     () => ({
@@ -126,6 +97,7 @@ const CheckoutForm = () => {
 
   const handlePlaceOrder = async (e) => {
     if (e) e.preventDefault();
+    if (loading) return;
 
     if (!selectedAddress) {
       Swal.fire({
@@ -151,7 +123,7 @@ const CheckoutForm = () => {
       return;
     }
 
-    if (!stripe || !elements || !clientSecret || cartItems.length === 0) {
+    if (cartItems.length === 0 || (paymentMethod === "card" && !authorizedCard.current && !elements?.getElement(CardElement))) {
       setErrorMessage("Please ensure card details are entered before proceeding.");
       return;
     }
@@ -160,43 +132,49 @@ const CheckoutForm = () => {
     setErrorMessage(null);
 
     try {
-      const cardElement = elements.getElement(CardElement);
-      const { error, paymentIntent } = await stripe.confirmCardPayment(clientSecret, {
-        payment_method: { card: cardElement },
+      const items = cartItems.map(item => ({
+        foodId: item.foodId._id, quantity: item.quantity, variantId: item.variantId, addOnIds: item.addOnIds,
+      }));
+      const couponCode = appliedCoupon || null;
+      let quote;
+      if (paymentMethod !== "card" || !authorizedCard.current) {
+        ({ data: quote } = await axios.post("/orders/quote", { items, couponCode }));
+        if (Math.round(quote.totalAmount * 100) !== Math.round(finalTotal * 100) ||
+            quote.items.some((item, index) => item.price !== cartLinePrice(cartItems[index]))) {
+          throw new Error("A price has changed. Return to your cart to review the updated prices.");
+        }
+      }
+      if (paymentMethod === "card" && !authorizedCard.current) {
+        const { data } = await axios.post("/payment/create-payment-intent", { items, couponCode });
+        if (data.amount !== Math.round(quote.totalAmount * 100)) throw new Error("A price has changed. Return to your cart to review the updated prices.");
+        const { error, paymentIntent } = await stripe.confirmCardPayment(data.clientSecret, {
+          payment_method: { card: elements.getElement(CardElement) },
+        });
+        if (error || !["requires_capture", "succeeded"].includes(paymentIntent?.status)) {
+          throw new Error(error?.message || "Payment was not completed. Please try again.");
+        }
+        authorizedCard.current = paymentIntent.id;
+      }
+      const { data: orderRes } = await axios.post("/orders", {
+        items,
+        couponCode,
+        paymentIntentId: paymentMethod === "card" ? authorizedCard.current : undefined,
+        deliveryAddress: selectedAddress,
+        paymentMethod,
+        deliveryPreferences,
       });
+      authorizedCard.current = null;
 
-      if (error) {
-        setErrorMessage(error.message || "Payment authorization failed. Please check your card.");
-        setLoading(false);
-        return;
-      }
-
-      if (paymentIntent.status === "succeeded") {
-        const { data: orderRes } = await axios.post("/orders", {
-          items: cartItems.map((item) => ({
-            foodId: item.foodId._id,
-            quantity: item.quantity,
-            name: item.foodId.name,
-            price: item.foodId.price,
-          })),
-          couponCode: appliedCoupon || null,
-          deliveryFee: 40,
-          deliveryAddress: selectedAddress,
-        });
-
-        clearCart();
-        setClientSecret(null);
-        showToast("Order placed successfully!", "success");
-        navigate("/order-success", {
-          state: { orderId: orderRes?.order?._id, order: orderRes?.order },
-        });
-      } else {
-        setErrorMessage("Payment status was not completed. Please try again.");
-      }
+      await clearCart();
+      showToast("Order placed successfully!", "success");
+      navigate("/order-success", {
+        state: { orderId: orderRes?.order?._id, order: orderRes?.order },
+      });
     } catch (err) {
+      if (err.response?.status >= 400 && err.response.status < 500) authorizedCard.current = null;
       console.error("Order placement error:", err);
       setErrorMessage(
-        err.response?.data?.message || "There was an error finalizing your order. Please try again."
+        err.response?.data?.message || err.message || "There was an error finalizing your order. Please try again."
       );
     } finally {
       setLoading(false);
@@ -386,7 +364,7 @@ const CheckoutForm = () => {
                     <div>
                       <h2 className="text-base font-bold">Payment Method</h2>
                       <p className="text-xs text-gray-500 dark:text-neutral-400">
-                        Safe 256-bit SSL encrypted card payment via Stripe
+                        Choose how you would like to pay
                       </p>
                     </div>
                   </div>
@@ -397,7 +375,20 @@ const CheckoutForm = () => {
                   </div>
                 </div>
 
-                {/* Card Element Box */}
+                <fieldset className="flex flex-wrap gap-4" disabled={loading || Boolean(authorizedCard.current)}>
+                  <legend className="sr-only">Payment method</legend>
+                  <label className="flex items-center gap-2 cursor-pointer text-sm">
+                    <input type="radio" name="paymentMethod" checked={paymentMethod === "cod"} onChange={() => { setPaymentMethod("cod"); setErrorMessage(null); }} />
+                    Cash on Delivery
+                  </label>
+                  {stripe && <label className="flex items-center gap-2 cursor-pointer text-sm">
+                    <input type="radio" name="paymentMethod" checked={paymentMethod === "card"} onChange={() => { setPaymentMethod("card"); setErrorMessage(null); }} />
+                    Credit / Debit Card
+                  </label>}
+                </fieldset>
+                {paymentMethod === "cod" && <p className="text-sm text-gray-500 dark:text-neutral-400">Pay PKR {finalTotal.toLocaleString("en-PK")} in cash when your food arrives. No advance payment required.</p>}
+                {paymentMethod === "card" && (
+                /* Card Element Box */
                 <div className="space-y-2 pt-1">
                   <label className="text-xs font-semibold text-gray-700 dark:text-neutral-300 block">
                     Credit / Debit Card Details
@@ -419,6 +410,7 @@ const CheckoutForm = () => {
                   </p>
                 </div>
 
+                )}
                 {/* Error Banner if any */}
                 {errorMessage && (
                   <div className="p-3 rounded-xl bg-red-500/10 border border-red-500/20 text-red-600 dark:text-red-400 text-xs flex items-center gap-2">
@@ -527,7 +519,7 @@ const CheckoutForm = () => {
                 <div className="space-y-3 max-h-60 overflow-y-auto pr-1 divide-y divide-gray-100 dark:divide-neutral-800/60">
                   {cartItems.map((item) => (
                     <div
-                      key={item.foodId?._id}
+                      key={item.lineKey || item.foodId?._id}
                       className="flex items-center justify-between gap-3 pt-2.5 first:pt-0"
                     >
                       <div className="flex items-center gap-2.5 min-w-0">
@@ -542,14 +534,15 @@ const CheckoutForm = () => {
                           <p className="text-xs font-semibold text-gray-900 dark:text-white truncate">
                             {item.foodId?.name}
                           </p>
+                          {item.options?.length > 0 && <p className="text-xs text-gray-500 dark:text-neutral-400">{item.options.join(" · ")}</p>}
                           <p className="text-[11px] text-gray-500 dark:text-neutral-400">
-                            Qty: {item.quantity} × PKR {item.foodId?.price}
+                            Qty: {item.quantity} × PKR {cartLinePrice(item).toLocaleString("en-PK")}
                           </p>
                         </div>
                       </div>
 
                       <span className="text-xs font-bold text-gray-900 dark:text-white shrink-0">
-                        PKR {(item.foodId?.price * item.quantity).toLocaleString("en-PK")}
+                        PKR {(cartLinePrice(item) * item.quantity).toLocaleString("en-PK")}
                       </span>
                     </div>
                   ))}
@@ -630,18 +623,18 @@ const CheckoutForm = () => {
                   <button
                     type="button"
                     onClick={handlePlaceOrder}
-                    disabled={loading || !clientSecret || !selectedAddress}
+                    disabled={loading || (paymentMethod === "card" && !stripe) || !selectedAddress}
                     className="w-full flex items-center justify-center gap-2 py-3.5 px-4 rounded-xl text-sm font-bold bg-primary-light dark:bg-primary-dark text-white hover:opacity-95 shadow-md shadow-primary-light/20 transition-all cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
                   >
                     {loading ? (
                       <>
                         <Loader2 size={16} className="animate-spin" />
-                        <span>Authorizing & Placing Order...</span>
+                        <span>Placing Order...</span>
                       </>
                     ) : (
                       <>
                         <Lock size={15} />
-                        <span>Pay PKR {finalTotal.toLocaleString("en-PK")} & Place Order</span>
+                        <span>{paymentMethod === "cod" ? "Place Cash on Delivery Order" : `Pay PKR ${finalTotal.toLocaleString("en-PK")} & Place Order`}</span>
                       </>
                     )}
                   </button>
@@ -661,7 +654,7 @@ const CheckoutForm = () => {
 
                 <div className="flex items-center justify-center gap-1.5 text-[11px] text-gray-400 dark:text-neutral-500 pt-1">
                   <ShieldCheck size={14} className="text-emerald-500" />
-                  <span>Stripe Secure Payment Gateway</span>
+                  <span>{paymentMethod === "cod" ? "Pay cash on delivery" : "Stripe Secure Payment Gateway"}</span>
                 </div>
               </div>
             </div>

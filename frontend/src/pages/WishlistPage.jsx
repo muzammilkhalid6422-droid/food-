@@ -21,6 +21,7 @@ import {
 } from "lucide-react";
 import { motion, AnimatePresence } from "framer-motion";
 import { showToast } from "../utils/showToast.jsx";
+import { foodDisplayPrice, hasFoodOptions } from "../utils/cartLine";
 
 const WishlistPage = () => {
   const { wishlistItems, removeFromWishlist, clearWishlist, loading } =
@@ -47,7 +48,7 @@ const WishlistPage = () => {
 
     setMovingId(dishId);
     try {
-      await addToCart(dish, false);
+      if (!await addToCart(dish, false)) return;
       await removeFromWishlist(dishId, false);
       showToast(`${dish.name || "Item"} moved to cart!`, "success");
     } catch (error) {
@@ -70,11 +71,15 @@ const WishlistPage = () => {
 
     setMovingAll(true);
     try {
-      for (const dish of wishlistItems) {
-        await addToCart(dish, false);
+      let moved = 0;
+      for (const dish of wishlistItems.filter(item => !hasFoodOptions(item))) {
+        if (await addToCart(dish, false)) {
+          await removeFromWishlist(dish._id, false);
+          moved += 1;
+        }
       }
-      await clearWishlist(false);
-      showToast("All items moved to cart successfully!", "success");
+      if (moved) showToast(`${moved} ${moved === 1 ? "item" : "items"} moved to cart`, "success");
+      if (wishlistItems.some(hasFoodOptions)) showToast("Open dishes with options to choose their sizes and extras.", "info");
     } catch (error) {
       console.error("Error moving all items to cart:", error);
       showToast("Failed to move all items to cart", "error");
@@ -282,7 +287,7 @@ const WishlistPage = () => {
                             Price
                           </span>
                           <span className="text-lg font-black text-orange-600 dark:text-orange-400">
-                            PKR {Number(dish.price).toLocaleString("en-PK")}
+                            {dish.variants?.length ? "From " : ""}PKR {Number(foodDisplayPrice(dish)).toLocaleString("en-PK")}
                           </span>
                         </div>
 

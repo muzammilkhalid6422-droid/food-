@@ -1,11 +1,16 @@
 import { BrowserRouter, Routes, Route, Navigate } from "react-router-dom";
-import { AuthProvider } from "./context/AuthContext";
+import { AuthProvider, useAuth } from "./context/AuthContext";
 import { FoodProvider } from "./context/FoodContext";
 import { CartProvider } from "./context/CartContext";
 import { WishlistProvider } from "./context/WishlistContext";
 import { SearchProvider } from "./context/SearchContext";
 
 import Layout from "./components/Layout";
+import SellerLayout from "./components/SellerLayout";
+import SellerDashboard from "./pages/SellerDashboard";
+import SellerSettings from "./pages/SellerSettings";
+import SellerLogin from "./pages/SellerLogin";
+import SellerOrders from "./components/SellerOrders";
 import ProtectedRoute from "./components/ProtectedRoute";
 import AdminRoute from "./components/AdminRoute";
 import SuperAdminRoute from "./components/SuperAdminRoute";
@@ -16,9 +21,12 @@ import Login from "./pages/Login";
 import Signup from "./pages/Signup";
 import Dashboard from "./pages/Dashboard";
 import AdminDashboard from "./pages/AdminDashboard";
+import AdminLogin from "./pages/AdminLogin";
 import MenuPage from "./pages/MenuPage";
 import FoodDetailPage from "./pages/FoodDetailPage";
-import BookTablePage from "./pages/BookTablePage";
+import RestaurantsPage from "./pages/RestaurantsPage";
+import MessagesPage from "./pages/MessagesPage";
+import AssistantPage from "./pages/AssistantPage";
 import WishlistPage from "./pages/WishlistPage";
 import AddFoodPage from "./pages/AddFoodPage";
 import Cart from "./pages/Cart";
@@ -34,19 +42,14 @@ import AnalyticsConsent from "./AnalyticsConsent";
 import { Toaster } from "react-hot-toast";
 import AuthModal from "./components/AuthModal";
 
+const CustomerProviders = ({ children }) => {
+  const { user } = useAuth();
+  if (user?.isAdmin && !user.isSuperAdmin) return children;
+  return <CartProvider><WishlistProvider><SearchProvider>{children}<AuthModal /></SearchProvider></WishlistProvider></CartProvider>;
+};
+
 const Providers = ({ children }) => (
-  <AuthProvider>
-    <FoodProvider>
-      <CartProvider>
-        <WishlistProvider>
-          <SearchProvider>
-            {children}
-            <AuthModal />
-          </SearchProvider>
-        </WishlistProvider>
-      </CartProvider>
-    </FoodProvider>
-  </AuthProvider>
+  <AuthProvider><FoodProvider><CustomerProviders>{children}</CustomerProviders></FoodProvider></AuthProvider>
 );
 
 
@@ -73,6 +76,17 @@ const App = () => {
         />
 
         <Routes>
+          <Route path="/seller/login" element={<SellerLogin />} />
+          <Route path="/seller" element={<SellerLayout />}>
+            <Route index element={<SellerDashboard />} />
+            <Route path="menu" element={<AddFoodPage />} />
+            <Route path="settings" element={<SellerSettings />} />
+            <Route path="orders" element={<SellerOrders />} />
+            <Route path="messages" element={<MessagesPage />} />
+            <Route path="messages/:id" element={<MessagesPage />} />
+            <Route path="*" element={<Navigate to="/seller" replace />} />
+          </Route>
+          <Route path="/admin" element={<AdminLogin />} />
           <Route path="/" element={<Layout />}>
             <Route index element={<Home />} />
             <Route
@@ -85,8 +99,13 @@ const App = () => {
             />
             <Route path="menu" element={<MenuPage />} />
             <Route path="food/:id" element={<FoodDetailPage />} />
-            <Route path="book-table" element={<BookTablePage />} />
-            <Route path="reservations" element={<BookTablePage />} />
+            <Route path="restaurants" element={<RestaurantsPage />} />
+            <Route path="restaurants/:id" element={<RestaurantsPage />} />
+            <Route path="messages" element={<ProtectedRoute><MessagesPage /></ProtectedRoute>} />
+            <Route path="messages/:id" element={<ProtectedRoute><MessagesPage /></ProtectedRoute>} />
+            <Route path="assistant" element={<ProtectedRoute><AssistantPage /></ProtectedRoute>} />
+            <Route path="book-table" element={<Navigate to="/restaurants" replace />} />
+            <Route path="reservations" element={<Navigate to="/restaurants" replace />} />
             <Route path="wishlist" element={<WishlistPage />} />
             <Route
               path="food-management"

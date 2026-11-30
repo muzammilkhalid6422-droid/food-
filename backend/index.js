@@ -17,6 +17,10 @@ import orderRoutes from "./routes/orderRoutes.js";
 import couponRoutes from "./routes/couponRoutes.js";
 import wishlistRoutes from "./routes/wishlistRoutes.js";
 import reservationRoutes from "./routes/reservationRoutes.js";
+import restaurantRoutes from "./routes/restaurantRoutes.js";
+import chatRoutes from "./routes/chatRoutes.js";
+import assistantRoutes from "./routes/assistantRoutes.js";
+import { ensureLocalAdmin } from "./config/localAdmin.js";
 
 const app = express();
 
@@ -50,6 +54,9 @@ app.use("/api/orders", orderRoutes);
 app.use("/api/coupons", couponRoutes);
 app.use("/api/wishlist", wishlistRoutes);
 app.use("/api/reservations", reservationRoutes);
+app.use("/api/restaurants", restaurantRoutes);
+app.use("/api/chats", chatRoutes);
+app.use("/api/assistant", assistantRoutes);
 
 app.get("/", (req, res) => {
   res.send("Server is running");
@@ -58,8 +65,9 @@ app.get("/", (req, res) => {
 // ====== Database ======
 mongoose
   .connect(process.env.MONGO_URI)
-  .then(() => {
+  .then(async () => {
     console.log("MongoDB Connected");
+    await ensureLocalAdmin();
     const PORT = process.env.PORT || 5000;
     app.listen(PORT, () => console.log(`Server running on port ${PORT}`));
   })

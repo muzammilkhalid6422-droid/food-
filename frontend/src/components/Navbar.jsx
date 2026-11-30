@@ -1,12 +1,12 @@
-import { useEffect, useState, useRef, useContext } from "react";
+import { useEffect, useState, useRef } from "react";
 import { createPortal } from "react-dom";
 import { Link, useNavigate, useLocation } from "react-router-dom";
 import { useCart } from "../context/CartContext";
 import { useWishlist } from "../context/WishlistContext";
-import GlobalSearch from "./GlobalSearch";
 import { useAuth } from "../context/AuthContext";
 import {
   Menu,
+  Search,
   ShoppingCart,
   Heart,
   X,
@@ -22,15 +22,16 @@ import {
   Navigation,
   ChevronRight,
   LogIn,
-  Calendar,
+  Store,
+  MessageCircle,
+  Sparkles,
 } from "lucide-react";
-import { SearchContext } from "../context/SearchContext";
 import { useTheme } from "../context/ThemeContext";
-import logo from "../assets/Images/AppLogo.png";
+import { cartLinePrice } from "../utils/cartLine";
+const logo = "/smart-bite-logo.svg";
 import { motion, AnimatePresence } from "framer-motion";
 
 const Navbar = () => {
-  const { searchQuery, setSearchQuery } = useContext(SearchContext);
   const { user, logout, openAuthModal } = useAuth();
   const { cartItems } = useCart();
   const { wishlistCount } = useWishlist();
@@ -59,7 +60,7 @@ const Navbar = () => {
   const cartSubtotal = Array.isArray(cartItems)
     ? cartItems.reduce(
         (acc, item) =>
-          acc + (Number(item.foodId?.price) || 0) * (Number(item.quantity) || 1),
+          acc + cartLinePrice(item) * (Number(item.quantity) || 1),
         0
       )
     : 0;
@@ -70,7 +71,6 @@ const Navbar = () => {
   };
 
   const isHome = location.pathname === "/";
-  const isMenu = location.pathname === "/menu";
 
   useEffect(() => {
     const onScroll = () => {
@@ -89,8 +89,6 @@ const Navbar = () => {
     document.addEventListener("mousedown", handleClickOutside);
     return () => document.removeEventListener("mousedown", handleClickOutside);
   }, []);
-
-  const handleSearchSubmit = (e) => e.preventDefault();
 
   const isDark = theme === "dark";
 
@@ -138,21 +136,14 @@ const Navbar = () => {
           <Link to="/" className="flex items-center gap-2.5 group">
             <img
               src={logo}
-              alt="Yumigo Logo"
-              className="h-10 w-10 rounded-full object-cover transition-transform group-hover:scale-105"
+              alt="Smart Bite Logo"
+              className="h-10 w-10 shrink-0 object-contain transition-transform group-hover:scale-105"
             />
-            <span className="font-extrabold text-xl tracking-wide bg-gradient-to-r from-primary-light to-amber-500 bg-clip-text text-transparent">
-              Yumigo
+            <span className="hidden min-[400px]:inline whitespace-nowrap font-extrabold text-xl tracking-tight bg-gradient-to-r from-primary-light to-amber-500 bg-clip-text text-transparent">
+              Smart Bite
             </span>
           </Link>
         </div>
-
-        {/* Center Section: Global Search (Visible on /menu) */}
-        {isMenu && (
-          <form onSubmit={handleSearchSubmit} className="flex-1 max-w-md mx-2 sm:mx-4 hidden sm:block">
-            <GlobalSearch query={searchQuery} setQuery={setSearchQuery} theme={theme} />
-          </form>
-        )}
 
         {/* Right Section: Nav Items, Theme, Cart, Profile */}
         <div className="flex items-center gap-2 sm:gap-3">
@@ -160,9 +151,24 @@ const Navbar = () => {
           <div className="hidden lg:flex items-center gap-1.5 mr-2">
             {navButton("/", <Home size={16} />, "Home")}
             {navButton("/menu", <UtensilsCrossed size={16} />, "Menu")}
-            {navButton("/book-table", <Calendar size={16} />, "Book Table")}
+            {navButton("/restaurants", <Store size={16} />, "Restaurants")}
+            {navButton("/messages", <MessageCircle size={16} />, "Messages")}
+            {navButton("/assistant", <Sparkles size={16} />, "Ask AI")}
             {user && navButton("/dashboard", <LayoutDashboard size={16} />, "Dashboard")}
           </div>
+
+          <Link
+            to={{
+              pathname: "/menu",
+              search: location.pathname === "/menu" ? location.search : "",
+              hash: "#food-search",
+            }}
+            aria-label="Search food"
+            title="Search food"
+            className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-neutral-200/90 bg-white text-gray-700 shadow-sm transition-colors hover:bg-neutral-100 dark:border-neutral-700/80 dark:bg-[#1a1a22] dark:text-neutral-200 dark:hover:bg-[#242430]"
+          >
+            <Search size={17} aria-hidden="true" />
+          </Link>
 
           {/* Theme Toggle Button (Desktop & Tablet) */}
           <button
@@ -377,10 +383,10 @@ const Navbar = () => {
                   {/* Drawer Header */}
                   <div className="flex items-center justify-between p-5 border-b border-gray-100 dark:border-neutral-800 shrink-0">
                     <div className="flex items-center gap-2.5">
-                      <img src={logo} alt="Yumigo Logo" className="h-9 w-9 rounded-full object-cover" />
+                      <img src={logo} alt="Smart Bite Logo" className="h-9 w-9 shrink-0 object-contain" />
                       <div>
                         <span className="font-extrabold text-lg bg-gradient-to-r from-primary-light to-amber-500 bg-clip-text text-transparent block leading-tight">
-                          Yumigo
+                          Smart Bite
                         </span>
                         <span className="text-[10px] font-semibold text-gray-400 dark:text-neutral-500 uppercase tracking-wider">
                           Fresh & Fast Kitchen
@@ -422,7 +428,7 @@ const Navbar = () => {
                       <div className="p-3.5 rounded-2xl bg-gradient-to-br from-primary-light/10 to-amber-500/10 border border-primary-light/20 space-y-2.5">
                         <div>
                           <p className="font-bold text-xs text-gray-900 dark:text-white">
-                            Welcome to Yumigo!
+                            Welcome to Smart Bite!
                           </p>
                           <p className="text-[11px] text-gray-500 dark:text-neutral-400">
                             Sign in to track orders and save your address
@@ -504,28 +510,30 @@ const Navbar = () => {
                         </span>
                       </button>
 
-                      {/* Book A Table */}
+                      {/* Restaurants */}
                       <button
                         type="button"
                         onClick={() => {
-                          navigate("/book-table");
+                          navigate("/restaurants");
                           setNavMenuOpen(false);
                         }}
                         className={`w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl text-xs font-semibold transition cursor-pointer ${
-                          isActive("/book-table")
+                          isActive("/restaurants")
                             ? "bg-primary-light/10 text-primary-light dark:bg-primary-dark/15 dark:text-primary-dark font-bold"
                             : "text-gray-700 dark:text-neutral-300 hover:bg-gray-100 dark:hover:bg-neutral-800/60"
                         }`}
                       >
                         <div className="flex items-center gap-3">
-                          <Calendar size={17} />
-                          <span>Book A Table</span>
+                          <Store size={17} />
+                          <span>Restaurants</span>
                         </div>
                         <span className="text-[10px] font-bold uppercase px-2 py-0.5 rounded-md bg-orange-500/10 text-orange-600 dark:text-orange-400">
-                          Dine-In
+                          Shops
                         </span>
                       </button>
 
+                      <button type="button" onClick={() => { setNavMenuOpen(false); navigate("/messages"); }} className="flex w-full items-center gap-3 rounded-xl px-3 py-3 text-sm hover:bg-orange-50 dark:hover:bg-neutral-800"><MessageCircle size={17} />Messages</button>
+                      <button type="button" onClick={() => { setNavMenuOpen(false); navigate("/assistant"); }} className="flex w-full items-center gap-3 rounded-xl px-3 py-3 text-sm hover:bg-orange-50 dark:hover:bg-neutral-800"><Sparkles size={17} />Ask AI</button>
                       {/* Cart */}
                       <button
                         type="button"

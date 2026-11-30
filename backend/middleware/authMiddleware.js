@@ -1,5 +1,6 @@
 import jwt from "jsonwebtoken";
 import User from "../models/User.js";
+import { localAdminEnabled } from "../config/localAdmin.js";
 
 export const protect = async (req, res, next) => {
   try {
@@ -23,6 +24,10 @@ export const protect = async (req, res, next) => {
       return res.status(401).json({
         message: "User not found",
       });
+    }
+
+    if (user.isLocalAdmin && !localAdminEnabled()) {
+      return res.status(403).json({ message: "Local admin access is disabled" });
     }
 
     if (user.status === "Blocked") {

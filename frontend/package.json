@@ -4,6 +4,7 @@
   "version": "7.0.1",
   "type": "module",
   "scripts": {
+    "test": "node --test tests/seller-interface.test.js",
     "dev": "vite",
     "build": "vite build",
     "lint": "eslint .",

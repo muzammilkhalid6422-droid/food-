@@ -22,7 +22,7 @@ import {
   Award,
 } from "lucide-react";
 import { showToast } from "../utils/showToast.jsx";
-import logo from "../assets/Images/AppLogo.png";
+const logo = "/smart-bite-logo.svg";
 
 const Footer = () => {
   const { theme, toggleTheme } = useTheme();
@@ -134,11 +134,11 @@ const Footer = () => {
             <Link to="/" className="inline-flex items-center gap-2.5 group">
               <img
                 src={logo}
-                alt="Yumigo Logo"
+                alt="Smart Bite Logo"
                 className="w-9 h-9 object-contain drop-shadow-sm transition-transform group-hover:scale-105"
               />
               <span className="text-2xl font-black tracking-tight text-neutral-900 dark:text-white">
-                Yumi<span className="text-orange-500">go</span>
+                Smart <span className="text-orange-500">Bite</span>
               </span>
             </Link>
 
@@ -240,7 +240,9 @@ const Footer = () => {
             <ul className="space-y-2 text-sm">
               {[
                 { name: "Home", to: "/" },
-                { name: "Book A Table", to: "/book-table" },
+                { name: "Restaurants", to: "/restaurants" },
+                { name: "My Messages", to: "/messages" },
+                { name: "AI Food Assistant", to: "/assistant" },
                 { name: "My Wishlist", to: "/wishlist" },
                 { name: "Cart & Checkout", to: "/cart" },
                 { name: "Track My Order", to: "/dashboard" },
@@ -344,7 +346,7 @@ const Footer = () => {
           <div className="flex items-center gap-1.5 flex-wrap justify-center sm:justify-start">
             <span>© {new Date().getFullYear()}</span>
             <span className="font-bold text-neutral-800 dark:text-white">
-              Yumigo
+              Smart Bite
             </span>
             <span>• Handcrafted with</span>
             <Heart size={12} className="fill-red-500 text-red-500 inline mx-0.5" />

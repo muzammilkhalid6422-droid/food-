@@ -1,235 +1,108 @@
-import {
-  createContext,
-  useContext,
-  useEffect,
-  useState,
-  useCallback,
-  useMemo,
-  useRef,
-} from "react";
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
+import { useNavigate } from "react-router-dom";
 import axios from "../utils/axiosInstance";
 import { useAuth } from "./AuthContext";
+import { useFood } from "./FoodContext";
 import { showToast } from "../utils/showToast.jsx";
+import { cartLinePrice, hasFoodOptions } from "../utils/cartLine";
 
 const CartContext = createContext();
 
 export const CartProvider = ({ children }) => {
   const { user, openAuthModal } = useAuth();
-
+  const { foodItems } = useFood();
+  const navigate = useNavigate();
   const [cartItems, setCartItems] = useState([]);
   const [loading, setLoading] = useState(true);
+  const currentUser = useRef(user?._id);
+  const fetchVersion = useRef(0);
+  const pending = useRef(Promise.resolve());
+  currentUser.current = user?._id;
 
-  // ⭐ prevents duplicate calls
-  const cartFetched = useRef(false);
-
-  /* ===============================
-     FETCH CART
-  =============================== */
   const fetchCartItems = useCallback(async () => {
+    const owner = currentUser.current;
+    const version = ++fetchVersion.current;
+    if (!owner) return;
+    setLoading(true);
     try {
-      setLoading(true);
-
-      const res = await axios.get("/cart");
-
-      setCartItems(res.data.cart || []);
+      const { data } = await axios.get("/cart");
+      if (owner === currentUser.current && version === fetchVersion.current) setCartItems(data.cart || []);
     } catch (error) {
-      console.error(error);
-      showToast(error.response?.data?.message || "Failed to load cart", "error");
+      if (owner === currentUser.current && version === fetchVersion.current) {
+        showToast(error.response?.data?.message || "Failed to load cart", "error");
+      }
     } finally {
-      setLoading(false);
+      if (version === fetchVersion.current) setLoading(false);
     }
   }, []);
 
-  /* ===============================
-     FETCH ONLY ON LOGIN CHANGE
-  =============================== */
   useEffect(() => {
-    // user logged out
-    if (!user?._id) {
-      cartFetched.current = false;
-      setCartItems([]);
-      setLoading(false);
-      return;
-    }
-
-    // prevent re-fetch on profile/address update
-    if (cartFetched.current) return;
-
-    cartFetched.current = true;
-    fetchCartItems();
+    setCartItems([]);
+    if (user?._id) fetchCartItems();
+    else setLoading(false);
+    return () => { fetchVersion.current += 1; };
   }, [user?._id, fetchCartItems]);
 
-  /* ===============================
-     ADD TO CART (OPTIMISTIC)
-  =============================== */
-  const addToCart = useCallback(
-    async (foodItem, showToastMessage = true) => {
-      if (!user?._id) {
-        if (openAuthModal) openAuthModal("login");
-        showToast("Please sign in to add items to cart", "info");
-        return;
-      }
-
-      const targetId = (foodItem._id || foodItem.id)?.toString();
-      if (!targetId) return;
-
-      const existing = cartItems.find((item) => {
-        const id = (item.foodId?._id || item.foodId || item._id)?.toString();
-        return id === targetId;
-      });
-
-      if (existing) {
-        setCartItems((prev) =>
-          prev.map((item) => {
-            const id = (item.foodId?._id || item.foodId || item._id)?.toString();
-            return id === targetId
-              ? { ...item, quantity: item.quantity + 1 }
-              : item;
-          })
-        );
-      } else {
-        setCartItems((prev) => [
-          ...prev,
-          { foodId: foodItem, quantity: 1 },
-        ]);
-      }
-
+  const mutateCart = useCallback((request, successMessage, fallbackMessage) => {
+    const owner = currentUser.current;
+    const task = pending.current.then(async () => {
+      if (!owner || owner !== currentUser.current) return false;
       try {
-        await axios.post("/cart", { foodId: targetId });
-        if (showToastMessage) {
-          showToast(`${foodItem.name || "Item"} added to cart`, "success");
+        await request();
+        if (owner !== currentUser.current) return false;
+        await fetchCartItems();
+        if (successMessage) showToast(successMessage, "success");
+        return true;
+      } catch (error) {
+        if (owner === currentUser.current) {
+          showToast(error.response?.data?.message || fallbackMessage, "error");
+          await fetchCartItems();
         }
-      } catch {
-        showToast("Failed to add item", "error");
-        fetchCartItems();
+        return false;
       }
-    },
-    [cartItems, fetchCartItems, user?._id, openAuthModal]
-  );
+    });
+    pending.current = task;
+    return task;
+  }, [fetchCartItems]);
 
-  /* ===============================
-     REMOVE ITEM
-  =============================== */
-  const removeFromCart = useCallback(
-    async (foodId) => {
-      const targetId = foodId?.toString();
-      const backup = cartItems;
-
-      setCartItems((prev) =>
-        prev.filter((item) => {
-          const id = (item.foodId?._id || item.foodId || item._id)?.toString();
-          return id !== targetId;
-        })
-      );
-
-      try {
-        await axios.delete(`/cart/${targetId}`);
-        // showToast("Item removed", "success");
-      } catch {
-        showToast("Remove failed", "error");
-        setCartItems(backup);
-      }
-    },
-    [cartItems]
-  );
-
-  /* ===============================
-     UPDATE QUANTITY
-  =============================== */
-  const updateItemQuantity = useCallback(
-    async (foodId, quantity, showMessage = false) => {
-      const targetId = foodId?.toString();
-
-      setCartItems((prev) =>
-        prev.map((item) => {
-          const id = (item.foodId?._id || item.foodId || item._id)?.toString();
-          return id === targetId ? { ...item, quantity } : item;
-        })
-      );
-
-      try {
-        await axios.put(`/cart/${targetId}`, { quantity });
-        if (showMessage) {
-          showToast("Quantity Updated", "success");
-        }
-      } catch {
-        if (showMessage) {
-          showToast("Update failed", "error");
-        }
-        fetchCartItems();
-      }
-    },
-    [fetchCartItems]
-  );
-
-  /* ===============================
-     CLEAR CART
-  =============================== */
-  const clearCart = useCallback(async () => {
-    try {
-      await axios.delete("/cart");
-      setCartItems([]);
-      showToast("Cart cleared", "success");
-    } catch {
-      showToast("Failed to clear cart", "error");
+  const addToCart = useCallback((food, showMessage = true, selection) => {
+    const foodId = food._id || food.id;
+    if (!foodId) return Promise.resolve(false);
+    const dish = foodItems.find(item => String(item._id) === String(foodId)) || food;
+    if (!selection && hasFoodOptions(dish)) {
+      navigate(`/food/${foodId}`);
+      return Promise.resolve(false);
     }
-  }, []);
+    if (!user?._id) {
+      openAuthModal?.("login");
+      showToast("Please sign in to add items to cart", "info");
+      return Promise.resolve(false);
+    }
+    return mutateCart(
+      () => axios.post("/cart", { foodId, ...selection }),
+      showMessage ? `${food.name || "Item"} added to cart` : "",
+      "Failed to add item",
+    );
+  }, [foodItems, mutateCart, navigate, openAuthModal, user?._id]);
 
-  /* ===============================
-     DERIVED STATE
-  =============================== */
-  const cartCount = useMemo(
-    () =>
-      cartItems.reduce(
-        (total, item) => total + item.quantity,
-        0
-      ),
-    [cartItems]
-  );
+  const removeFromCart = useCallback(line => mutateCart(
+    () => axios.delete(`/cart/${encodeURIComponent(line)}`), "", "Remove failed",
+  ), [mutateCart]);
 
-  const totalPrice = useMemo(
-    () =>
-      cartItems.reduce(
-        (total, item) =>
-          total + item.foodId.price * item.quantity,
-        0
-      ),
-    [cartItems]
-  );
+  const updateItemQuantity = useCallback((line, quantity, showMessage = false) => mutateCart(
+    () => axios.put(`/cart/${encodeURIComponent(line)}`, { quantity }), showMessage ? "Quantity updated" : "", "Update failed",
+  ), [mutateCart]);
 
-  /* ===============================
-     CONTEXT VALUE
-  =============================== */
-  const value = useMemo(
-    () => ({
-      cartItems,
-      cartCount,
-      totalPrice,
-      loading,
-      addToCart,
-      removeFromCart,
-      updateItemQuantity,
-      clearCart,
-      fetchCartItems,
-    }),
-    [
-      cartItems,
-      cartCount,
-      totalPrice,
-      loading,
-      addToCart,
-      removeFromCart,
-      updateItemQuantity,
-      clearCart,
-      fetchCartItems,
-    ]
-  );
+  const clearCart = useCallback(() => mutateCart(() => axios.delete("/cart"), "Cart cleared", "Failed to clear cart"), [mutateCart]);
 
-  return (
-    <CartContext.Provider value={value}>
-      {children}
-    </CartContext.Provider>
-  );
+  const value = useMemo(() => ({
+    cartItems,
+    cartCount: cartItems.reduce((total, item) => total + item.quantity, 0),
+    totalPrice: cartItems.reduce((total, item) => total + cartLinePrice(item) * item.quantity, 0),
+    loading, addToCart, removeFromCart, updateItemQuantity, clearCart, fetchCartItems,
+  }), [cartItems, loading, addToCart, removeFromCart, updateItemQuantity, clearCart, fetchCartItems]);
+
+  return <CartContext.Provider value={value}>{children}</CartContext.Provider>;
 };
 
 export const useCart = () => useContext(CartContext);

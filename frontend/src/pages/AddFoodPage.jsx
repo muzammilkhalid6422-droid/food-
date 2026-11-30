@@ -3,6 +3,7 @@ import { useAuth } from "../context/AuthContext";
 import { useTheme } from "../context/ThemeContext";
 import { useState, useMemo } from "react";
 import FoodModal from "../components/FoodModal";
+import FoodAvailability from "../components/FoodAvailability";
 import Swal from "sweetalert2";
 import "sweetalert2/src/sweetalert2.scss";
 import {
@@ -28,8 +29,9 @@ import Loader from "../components/Loader";
 const CATEGORIES = ["Pizza", "Burger", "Chinese", "Chicken", "Biryani"];
 
 export default function AdminFoodPage() {
-  const { foodItems, loading, addFoodItem, updateFoodItem, deleteFoodItem } = useFood();
+  const { foodItems: allFoodItems, loading, addFoodItem, updateFoodItem, deleteFoodItem, updateFoodAvailability } = useFood();
   const { user } = useAuth();
+  const foodItems = useMemo(() => user?.isSuperAdmin ? allFoodItems : allFoodItems.filter(item => String(item.seller) === String(user?._id || user?.id)), [allFoodItems, user]);
   const { theme } = useTheme();
 
   // Modal State
@@ -105,7 +107,7 @@ export default function AdminFoodPage() {
           showConfirmButton: false,
         });
       } catch (error) {
-        Swal.fire("Error!", "Failed to delete food item.", "error");
+        Swal.fire("Error!", error.message || "Failed to delete food item.", "error");
       }
     }
   };
@@ -248,7 +250,7 @@ export default function AdminFoodPage() {
                 {stats.totalDishes}
               </h3>
               <p className="text-[11px] text-neutral-400 dark:text-neutral-500 truncate">
-                Active in customer menu
+                {foodItems.filter(item => !item.isHidden).length} visible on menu
               </p>
             </div>
           </div>
@@ -567,6 +569,7 @@ export default function AdminFoodPage() {
                       </div>
                     </div>
 
+                    <FoodAvailability item={item} onSave={updateFoodAvailability} />
                     {/* Card Actions Footer */}
                     <div className="pt-2 border-t border-neutral-100 dark:border-neutral-850 grid grid-cols-2 gap-2">
                       <button
@@ -607,10 +610,6 @@ export default function AdminFoodPage() {
                 </thead>
                 <tbody className="divide-y divide-neutral-100 dark:divide-neutral-850">
                   {filteredItems.map((item) => {
-                    const stock = item.stock ?? 10;
-                    const isOutOfStock = stock <= 0;
-                    const isLowStock = stock > 0 && stock <= 5;
-
                     return (
                       <tr
                         key={item._id}
@@ -648,21 +647,8 @@ export default function AdminFoodPage() {
                         </td>
 
                         {/* Stock */}
-                        <td className="py-3 px-4">
-                          <span
-                            className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-bold ${
-                              isOutOfStock
-                                ? "bg-red-500/10 text-red-500 border border-red-500/20"
-                                : isLowStock
-                                ? "bg-amber-500/10 text-amber-500 border border-amber-500/20"
-                                : "bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20"
-                            }`}
-                          >
-                            <span className="w-1.5 h-1.5 rounded-full bg-current" />
-                            {isOutOfStock
-                              ? "Out of Stock"
-                              : `${stock} in stock`}
-                          </span>
+                        <td className="min-w-48 py-3 px-4">
+                          <FoodAvailability item={item} onSave={updateFoodAvailability} />
                         </td>
 
                         {/* Rating */}

@@ -11,6 +11,8 @@ const cartItemSchema = new mongoose.Schema(
       type: Number,
       default: 1,
     },
+    variantId: mongoose.Schema.Types.ObjectId,
+    addOnIds: { type: [mongoose.Schema.Types.ObjectId], default: undefined },
   },
   { _id: false }
 );

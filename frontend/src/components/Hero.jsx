@@ -300,30 +300,14 @@ export default function Hero() {
     }
   }, []);
 
-  const handleAddToCart = (dish = currentDish) => {
-    if (addToCart) {
-      // Find matching food item from database
-      const dbMatch = foodItems?.find(
-        (f) => f.category?.toLowerCase() === dish.category?.toLowerCase()
-      );
-
-      const itemPayload = dbMatch
-        ? {
-            _id: dbMatch._id,
-            name: dbMatch.name || dish.name,
-            price: dbMatch.price || dish.price,
-            image: dbMatch.image || dish.image,
-            category: dbMatch.category || dish.category,
-          }
-        : {
-            _id: `signature-${dish.id}`,
-            name: dish.name,
-            price: dish.price,
-            image: dish.image,
-            category: dish.category,
-          };
-
-      addToCart(itemPayload);
+  const handleAddToCart = async (dish = currentDish) => {
+    const match = foodItems?.find(food => !food.isHidden && food.acceptingOrders !== false && (food.stock ?? 10) > 0
+      && food.name?.toLowerCase() === dish.name.toLowerCase());
+    if (!match) {
+      navigate(`/menu?category=${encodeURIComponent(dish.category)}`);
+      return;
+    }
+    if (await addToCart(match)) {
       setAddedAnimation(true);
       setTimeout(() => setAddedAnimation(false), 1400);
     }

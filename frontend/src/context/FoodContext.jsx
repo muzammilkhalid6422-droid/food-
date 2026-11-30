@@ -4,7 +4,9 @@ import {
   useEffect,
   useState,
   useCallback,
+  useRef,
 } from "react";
+import { useLocation } from "react-router-dom";
 
 import axios from "../utils/axiosInstance";
 import { useAuth } from "./AuthContext";
@@ -12,30 +14,36 @@ import { useAuth } from "./AuthContext";
 const FoodContext = createContext();
 
 export const FoodProvider = ({ children }) => {
-  const { user } = useAuth();
+  const { user, loading: authLoading } = useAuth();
+  const { pathname } = useLocation();
 
   const [foodItems, setFoodItems] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
+  const fetchVersion = useRef(0);
 
   /* ================= FETCH FOOD ================= */
 
   const fetchFoodItems = useCallback(async () => {
+    const version = ++fetchVersion.current;
     try {
       setLoading(true);
       setError(null);
+      setFoodItems([]);
 
-      const { data } = await axios.get("/food");
+      const endpoint = user?.isSuperAdmin ? "/admin/products" : user?.isAdmin ? "/admin/seller-products" : "/food";
+      const { data } = await axios.get(endpoint);
+      if (version !== fetchVersion.current) return;
       if (!Array.isArray(data)) {
         throw new Error("Invalid food response. Check the backend URL.");
       }
       setFoodItems(data);
     } catch (err) {
-      setError(err.response?.data?.message || err.message || "Failed to fetch food items");
+      if (version === fetchVersion.current) setError(err.response?.data?.message || err.message || "Failed to fetch food items");
     } finally {
-      setLoading(false);
+      if (version === fetchVersion.current) setLoading(false);
     }
-  }, []);
+  }, [user?.isAdmin, user?.isSuperAdmin, user?._id]);
 
   /* ================= ADD FOOD ================= */
 
@@ -94,6 +102,11 @@ const addFoodItem = useCallback(
   [user]
 );
 
+  const updateFoodAvailability = useCallback(async (id, changes) => {
+    const { data } = await axios.patch(`/food/${id}/availability`, changes);
+    setFoodItems(current => current.map(food => food._id === id ? data.foodItem : food));
+  }, []);
+
   /* ================= DELETE FOOD ================= */
 
   const deleteFoodItem = useCallback(
@@ -123,8 +136,16 @@ const addFoodItem = useCallback(
   /* ================= INITIAL LOAD ================= */
 
   useEffect(() => {
-    fetchFoodItems();
-  }, [fetchFoodItems]);
+    if (!authLoading) fetchFoodItems();
+    return () => { fetchVersion.current += 1; };
+  }, [fetchFoodItems, authLoading]);
+
+  useEffect(() => {
+    if (authLoading || user?.isAdmin || !["/", "/menu"].includes(pathname) && !pathname.startsWith("/food/")) return;
+    const refresh = () => fetchFoodItems();
+    window.addEventListener("focus", refresh);
+    return () => window.removeEventListener("focus", refresh);
+  }, [authLoading, fetchFoodItems, pathname, user?.isAdmin]);
 
   /* ================= PROVIDER ================= */
 
@@ -137,6 +158,7 @@ const addFoodItem = useCallback(
         fetchFoodItems,
         addFoodItem,
         updateFoodItem,
+        updateFoodAvailability,
         deleteFoodItem,
       }}
     >

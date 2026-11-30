@@ -1,9 +1,17 @@
-import { Outlet, useLocation } from "react-router-dom";
+import { Navigate, Outlet, useLocation } from "react-router-dom";
+import { useAuth } from "../context/AuthContext";
 import Navbar from "./Navbar";
 import Footer from "./Footer";
+import HelpDesk from "./HelpDesk";
 
 const Layout = () => {
   const location = useLocation();
+  const { user, loading } = useAuth();
+
+  if (loading) return <p role="status" className="p-10 text-center">Loading workspace...</p>;
+  if (user?.isAdmin && !user.isSuperAdmin) {
+    return <Navigate to={location.pathname === "/food-management" ? "/seller/menu" : "/seller"} replace />;
+  }
 
   const noPaddingRoutes = ["/", "/book-table", "/reservations"];
   const isNoPadding = noPaddingRoutes.includes(location.pathname) || location.pathname.startsWith("/food/");
@@ -19,6 +27,7 @@ const Layout = () => {
       </main>
 
       <Footer />
+      {!user?.isAdmin && <HelpDesk key={user?._id || "guest"} />}
     </div>
   );
 };

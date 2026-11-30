@@ -1,0 +1,10 @@
+import { Router } from "express";
+import { protect } from "../middleware/authMiddleware.js";
+import { listConversations, startConversation, conversationAccess, listMessages, sendMessage } from "../controllers/chatController.js";
+const router = Router();
+router.use(protect);
+router.get("/", listConversations);
+router.post("/", startConversation);
+router.get("/:id/messages", conversationAccess, listMessages);
+router.post("/:id/messages", conversationAccess, sendMessage);
+export default router;

@@ -204,14 +204,15 @@ const OrderSummary = () => {
                                 <span className="font-semibold text-gray-900 dark:text-white truncate block">
                                   {item.name || item.foodId?.name}
                                 </span>
+                                {item.options?.length > 0 && <p className="text-[11px] text-gray-500 dark:text-neutral-400">{item.options.join(" · ")}</p>}
                                 <span className="text-[11px] text-gray-500 dark:text-neutral-400">
-                                  Qty: {item.quantity} × PKR {item.price || item.foodId?.price}
+                                  Qty: {item.quantity} × PKR {item.price ?? item.foodId?.price}
                                 </span>
                               </div>
                             </div>
 
                             <span className="font-bold text-gray-900 dark:text-white shrink-0">
-                              PKR {((item.price || item.foodId?.price || 0) * item.quantity).toLocaleString("en-PK")}
+                              PKR {((item.price ?? item.foodId?.price ?? 0) * item.quantity).toLocaleString("en-PK")}
                             </span>
                           </div>
                         ))}
@@ -276,7 +277,7 @@ const OrderSummary = () => {
                       <div className="pt-2 border-t border-gray-200 dark:border-neutral-800 flex items-center justify-between">
                         <div>
                           <span className="font-bold text-gray-900 dark:text-white block">
-                            Total Paid
+                            {order.paymentStatus === "Pending" ? "Total Due" : "Total Paid"}
                           </span>
                           <span className="text-[10px] text-emerald-600 dark:text-emerald-400 font-semibold">
                             ✓ {order.paymentStatus || "Paid"}

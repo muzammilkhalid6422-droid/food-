@@ -1,5 +1,6 @@
 import jwt from "jsonwebtoken";
 import User from "../models/User.js";
+import { localAdminEmail, localAdminEnabled } from "../config/localAdmin.js";
 
 /* ======================================================
    TOKEN HELPERS
@@ -44,6 +45,9 @@ const sendTokenResponse = (res, user, message) => {
       if (!name || !email || !password)
         return res.status(400).json({ message: "All fields required" });
 
+      if (["admin", localAdminEmail].includes(email.trim().toLowerCase()))
+        return res.status(400).json({ message: "This login name is reserved" });
+
       const exists = await User.findOne({ email });
       if (exists)
         return res.status(400).json({ message: "User already exists" });
@@ -70,7 +74,7 @@ const sendTokenResponse = (res, user, message) => {
 
 export const loginUser = async (req, res) => {
   try {
-    const { email, password } = req.body;
+    const { email, password, superAdminOnly, sellerOnly } = req.body;
     
     if (!email || !password) {
       return res.status(400).json({ message: "Email and password required" });
@@ -78,13 +82,23 @@ export const loginUser = async (req, res) => {
 
     // get user with password
     const user = await User.findOne({
-      email: email.toLowerCase(),
+      email: email.trim().toLowerCase() === "admin" ? localAdminEmail : email.trim().toLowerCase(),
     }).select("+password");
 
 
     // check user + password
     if (!user || !(await user.matchPassword(password))) {
       return res.status(401).json({ message: "Invalid credentials" });
+    }
+
+    if (user.isLocalAdmin && !localAdminEnabled()) {
+      return res.status(403).json({ message: "Local admin login is only available with npm run dev" });
+    }
+    if (superAdminOnly && !user.isSuperAdmin) {
+      return res.status(403).json({ message: "This account does not have Super Admin access" });
+    }
+    if (sellerOnly && (!user.isAdmin || user.isSuperAdmin)) {
+      return res.status(403).json({ message: "Use an approved seller account to access this store portal" });
     }
 
     // check if user is blocked
