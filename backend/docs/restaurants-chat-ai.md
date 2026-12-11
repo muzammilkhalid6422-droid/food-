@@ -63,13 +63,16 @@ prints the answer source so you can tell when an AI provider was used.
 
 The floating **AI Help Desk** appears on customer pages and answers common
 questions about tracking, checkout, and payment in English or Roman Urdu. Its
-built-in replies and navigation links work for guests and without an AI service.
-For a signed-in customer whose question does not match a built-in topic, the
-backend asks Ollama to identify the topic and the widget supplies the corresponding
-Smart Bite answer. This classifier uses the same `OLLAMA_BASE_URL` and
-`OLLAMA_MODEL` defaults above and works independently of `AI_PROVIDER`. Keep
-Ollama running on the backend machine to use it. The help desk needs no cloud API
-key, and the conversation clears on refresh or when switching accounts.
+built-in replies and navigation links work for guests without an AI service.
+For signed-in customers, the Help Desk supports both **Google Gemini**
+(`GEMINI_API_KEY`, default model `gemini-3.5-flash-lite`) and **xAI Grok**
+(`GROK_API_KEY` or `XAI_API_KEY`, default model `grok-3-mini`) in `backend/.env`
+(using `HELP_DESK_PROVIDER` to choose explicitly, or auto-detecting `gemini` first
+when `GEMINI_API_KEY` is set) so it can answer both Smart Bite support questions
+(with safe order and menu context) and general questions conversationally. If no
+key is configured or the provider is unavailable, it falls back to built-in Smart
+Bite topic guidance. The conversation clears on refresh, when clicking Clear chat,
+or when switching accounts.
 
 Verification: run `npm test` in backend and frontend, then `npm run build` in
 frontend. For a live check, use two customer accounts and two seller accounts:

@@ -1,11 +1,11 @@
 import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
-import { MessageCircle, Send, Sparkles, X } from "lucide-react";
+import { MessageCircle, RotateCcw, Send, Sparkles, X } from "lucide-react";
 import { useAuth } from "../context/AuthContext";
 import axios from "../utils/axiosInstance";
 import { helpDeskAnswer, helpDeskPrompts } from "../utils/helpDesk";
 
-const greeting = "Hi! I can help you track an order, check out, or understand payment options.";
+const greeting = "Hi! I'm your Smart Bite AI Help Desk. Ask me anything about your orders, menu, payments, or any general question.";
 
 export default function HelpDesk() {
   const { user, authModalOpen } = useAuth();
@@ -36,36 +36,60 @@ export default function HelpDesk() {
     if (restoreFocus) launcher.current?.focus();
   }
 
+  function clearChat() {
+    if (request.current) return;
+    setMessages([]);
+    input.current?.focus();
+  }
+
   async function ask(value) {
     const question = value.trim();
     if (!question || request.current) return;
 
+    const nextMessages = [...messages, { role: "user", content: question }];
     setDraft("");
-    setMessages(previous => [...previous, { role: "user", content: question }]);
-    let answer = helpDeskAnswer(question);
+    setMessages(nextMessages);
 
-    if (!answer && user) {
-      const controller = new AbortController();
-      request.current = controller;
-      setBusy(true);
-      try {
-        const { data } = await axios.post("/assistant/help-desk", { question }, {
-          signal: controller.signal,
-          timeout: 32000,
-        });
-        answer = helpDeskAnswer(question, data.intent ?? "other");
-      } catch {
-        if (controller.signal.aborted) return;
-      } finally {
-        request.current = null;
-        if (!controller.signal.aborted) setBusy(false);
-      }
+    if (!user) {
+      const answer = helpDeskAnswer(question, undefined, { guest: true });
+      setMessages(previous => [...previous, { role: "assistant", ...answer }]);
+      return;
     }
 
-    setMessages(previous => [...previous, {
-      role: "assistant",
-      ...(answer || helpDeskAnswer(question, "other")),
-    }]);
+    const controller = new AbortController();
+    request.current = controller;
+    setBusy(true);
+    let replyMessage = null;
+
+    try {
+      const history = nextMessages.slice(-12).map(({ role, content }) => ({ role, content }));
+      const { data } = await axios.post("/assistant/help-desk", { messages: history }, {
+        signal: controller.signal,
+        timeout: 35000,
+      });
+
+      if (typeof data?.reply === "string" && data.reply.trim()) {
+        replyMessage = {
+          content: data.reply.trim(),
+          link: Array.isArray(data.link) ? data.link : null,
+        };
+      } else {
+        replyMessage = helpDeskAnswer(question, data?.intent || "other", {
+          configured: data?.configured ?? true,
+        });
+      }
+    } catch (error) {
+      if (controller.signal.aborted) return;
+      const serverMessage = error?.response?.data?.message;
+      replyMessage = serverMessage
+        ? { content: serverMessage }
+        : (helpDeskAnswer(question) || helpDeskAnswer(question, "other"));
+    } finally {
+      request.current = null;
+      if (!controller.signal.aborted) setBusy(false);
+    }
+
+    setMessages(previous => [...previous, { role: "assistant", ...replyMessage }]);
   }
 
   return (
@@ -84,8 +108,13 @@ export default function HelpDesk() {
             <span className="grid size-11 shrink-0 place-items-center rounded-xl bg-[#1a4363] text-[#a0e9f4]"><Sparkles size={21} aria-hidden="true" /></span>
             <div className="flex-1">
               <h2 id="help-desk-title" className="text-base font-extrabold">AI Help Desk</h2>
-              <p className="text-xs text-[#c3d5e9]">Smart Bite order support</p>
+              <p className="text-xs text-[#c3d5e9]">Smart Bite AI Agent</p>
             </div>
+            {messages.length > 0 && (
+              <button type="button" disabled={busy} aria-label="Clear chat" title="Clear chat" onClick={clearChat} className="grid size-9 place-items-center rounded-lg text-[#c3d5e9] hover:bg-white/10 focus-visible:outline focus-visible:outline-2 focus-visible:outline-cyan-300 disabled:opacity-50">
+                <RotateCcw size={16} aria-hidden="true" />
+              </button>
+            )}
             <button type="button" aria-label="Close help desk" onClick={() => close()} className="grid size-10 place-items-center rounded-lg text-[#c3d5e9] hover:bg-white/10 focus-visible:outline focus-visible:outline-2 focus-visible:outline-cyan-300">
               <X size={19} aria-hidden="true" />
             </button>
@@ -99,7 +128,7 @@ export default function HelpDesk() {
                 {link && <Link to={link[0]} onClick={() => close(false)} className="mt-1.5 inline-block rounded text-sm font-semibold text-[#9eeafa] underline focus-visible:outline focus-visible:outline-2">{link[1]}</Link>}
               </div>
             ))}
-            {busy && <p className="text-sm text-[#b5c9df]">Finding an answer…</p>}
+            {busy && <p className="text-sm text-[#b5c9df]">Thinking…</p>}
           </div>
 
           <div className="flex shrink-0 flex-wrap gap-1.5 px-3.5 pb-3 pt-1">
@@ -112,7 +141,7 @@ export default function HelpDesk() {
 
           <form onSubmit={event => { event.preventDefault(); ask(draft); }} className="shrink-0 border-t border-[#2a3b51] p-3">
             <div className="flex gap-2">
-              <input ref={input} value={draft} onChange={event => setDraft(event.target.value)} maxLength={500} aria-label="Ask in English or Roman Urdu" aria-describedby="help-desk-privacy" placeholder="Ask in English or Roman Urdu" className="min-w-0 flex-1 rounded-xl border border-[#3b4a60] bg-[#0c1626] px-3 text-base text-white placeholder:text-[#aabbd0] focus-visible:outline focus-visible:outline-2 focus-visible:outline-cyan-300 sm:text-sm" />
+              <input ref={input} value={draft} onChange={event => setDraft(event.target.value)} maxLength={1000} aria-label="Ask anything in English or Roman Urdu" aria-describedby="help-desk-privacy" placeholder="Ask anything in English or Roman Urdu" className="min-w-0 flex-1 rounded-xl border border-[#3b4a60] bg-[#0c1626] px-3 text-base text-white placeholder:text-[#aabbd0] focus-visible:outline focus-visible:outline-2 focus-visible:outline-cyan-300 sm:text-sm" />
               <button type="submit" disabled={busy || !draft.trim()} aria-label="Send question" className="grid size-11 shrink-0 place-items-center rounded-xl border border-[#3d82be] bg-[#184c95] hover:bg-[#205db0] focus-visible:outline focus-visible:outline-2 focus-visible:outline-cyan-300 disabled:opacity-55">
                 <Send size={17} aria-hidden="true" />
               </button>

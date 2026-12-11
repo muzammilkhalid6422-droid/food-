@@ -37,22 +37,39 @@ export const helpDeskPrompts = [
   "What payment methods can I use?",
 ];
 
-const romanUrdu = /\b(?:mera|meri|mujhe|aap|apna|kya|kaise|kes[ae]y?|kahan|kidhar|kab|karna|karun|karein|krna|batao|bataein|mein|hai|hain|paise|paisay)\b/i;
+const romanUrdu = /\b(?:mera|meri|mujhe|aap|apna|kya|kaise|kes[ae]y?|kahan|kidhar|kab|karna|karun|karein|krna|batao|bataein|mein|hai|hain|paise|paisay|kiya|kyun|nahi)\b/i;
 
 const matchOrder = ["tracking", "payments", "seller", "checkout", "menu"];
 
-export function helpDeskAnswer(question, intent) {
+export function helpDeskAnswer(question, intent, { guest = false, configured = true } = {}) {
   const urdu = romanUrdu.test(question);
-  const answer = intent
+  const matchedTopic = intent
     ? Object.hasOwn(answers, intent) && answers[intent]
     : answers[matchOrder.find(topic => answers[topic].match.test(question))];
 
-  if (answer) return { content: answer[urdu ? "ur" : "en"], link: answer.link };
-  if (!intent) return null;
+  if (matchedTopic) return { content: matchedTopic[urdu ? "ur" : "en"], link: matchedTopic.link };
+  if (!intent && !guest) return null;
+
+  if (guest) {
+    return {
+      content: urdu
+        ? "Har sawal ka mukammal AI jawab paane ke liye sign in karein. Guest ke taur par main order tracking, checkout, payment aur menu ke baare mein madad kar sakta hoon."
+        : "Sign in to ask the AI Help Desk any question. As a guest, I can still help with order tracking, checkout, payments, and menus.",
+      link: ["/login", "Sign in"],
+    };
+  }
+
+  if (!configured) {
+    return {
+      content: urdu
+        ? "AI Help Desk abhi configure nahi hai. backend/.env mein GEMINI_API_KEY (ya GROK_API_KEY) add karke server restart karein."
+        : "AI Help Desk is not configured yet. Add GEMINI_API_KEY (or GROK_API_KEY) to backend/.env and restart the backend server.",
+    };
+  }
 
   return {
     content: urdu
-      ? "Main order tracking, checkout, payment aur restaurant se rabte mein madad kar sakta hoon. Neeche se sawal select karein ya apna sawal dobara likhein."
-      : "I can help with order tracking, checkout, payments, and reaching a restaurant. Try a suggested question or rephrase yours.",
+      ? "Abhi AI service se jawab nahi mil saka. Thori der baad dobara koshish karein, ya neeche se Smart Bite ka sawal select karein."
+      : "I couldn't reach the AI service right now. Please try again in a moment, or choose a suggested Smart Bite topic below.",
   };
 }
